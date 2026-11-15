@@ -308,7 +308,7 @@ button,select,input,textarea{font:inherit;color:inherit}
         <div class="insp" id="insp" hidden></div>
         <div class="legend" id="legend"></div>
         <div class="cap" id="cap" hidden></div>
-        <div class="pop" id="pop" hidden><b>тянуть по пустому</b><span>выделить рамкой</span><b>Shift + клик</b><span>добавить к выделенному</span><b>пробел + тянуть, ПКМ, колесо</b><span>двигать канвас</span><b>⌘ / Ctrl + колесо</b><span>масштаб</span><b>двойной клик по пустому</b><span>новый узел</span><b>двойной клик по названию</b><span>переименовать</span><b>двойной клик по линии</b><span>написать текст на связи</span><b>точка справа от узла</b><span>протянуть связь</span><b>тянуть линию или кружок на ней</b><span>добавить точку изгиба</span><b>двойной клик по точке изгиба</b><span>убрать её</span><b>концы выбранной линии</b><span>перецепить по краю узла</span><b>⋯ на узле или линии</b><span>свойства и заметка</span><b>уголок контура</b><span>изменить размер</span><b>Delete</b><span>удалить выбранное</span><b>⌘Z / ⇧⌘Z</b><span>отменить / вернуть</span><b>Esc</b><span>снять выделение и прогон</span></div>
+        <div class="pop" id="pop" hidden><b>тянуть по пустому</b><span>выделить рамкой</span><b>Shift + клик</b><span>добавить к выделенному</span><b>пробел + тянуть, ПКМ, колесо</b><span>двигать канвас</span><b>⌘ / Ctrl + колесо</b><span>масштаб</span><b>двойной клик по пустому</b><span>новый узел</span><b>двойной клик по названию</b><span>переименовать</span><b>двойной клик по линии</b><span>написать текст на связи</span><b>точка справа от узла</b><span>протянуть связь</span><b>тянуть отрезок линии</b><span>сдвинуть его; лишние изломы пропадают сами</span><b>концы выбранной линии</b><span>перецепить по краю узла</span><b>⋯ на узле или линии</b><span>свойства и заметка</span><b>уголок контура</b><span>изменить размер</span><b>Delete</b><span>удалить выбранное</span><b>⌘Z / ⇧⌘Z</b><span>отменить / вернуть</span><b>Esc</b><span>снять выделение и прогон</span></div>
         <div class="toast" id="toast" hidden></div>
       </div>
       <button class="strip" id="strip"></button>
@@ -544,6 +544,12 @@ function ortho(e,p,q){const S=20,a={x:p.x+p.nx*S,y:p.y+p.ny*S},b={x:q.x+q.nx*S,y
   else C=[[p,a,{x:a.x,y:b.y},b,q]].concat(span(a.y,b.y).map(vv));
   let best=null,bs=1e18;for(const c of C){const P=clean(c),s=hits(P)*1e5+plen(P)+P.length*6;if(s<bs){bs=s;best=P}}return best}
 function midsOf(P){const M=[];for(let k=1;k<P.length;k++)if(dist(P[k-1],P[k])>46)M.push({x:(P[k-1].x+P[k].x)/2,y:(P[k-1].y+P[k].y)/2,leg:P[k].leg||0});return M}
+function nearestSeg(id,w){const g=GE.get(id);if(!g)return 1;let best=1,bd=1e18;const P=g.P;
+  for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k],L=dist(a,b)||1,t=Math.max(0,Math.min(1,((w.x-a.x)*(b.x-a.x)+(w.y-a.y)*(b.y-a.y))/(L*L))),d=Math.hypot(w.x-a.x-t*(b.x-a.x),w.y-a.y-t*(b.y-a.y));
+    if(d<bd){bd=d;best=k}}return best}
+const isOrtho=e=>(e.sh||st.lines)==='o';
+// После правки угловой линии оставляем только настоящие углы: лишние точки пропадают сами.
+function tidy(e){if(!isOrtho(e)||!e.pts)return;const g=geom(e);if(!g)return;const C=g.P.slice(1,-1).map(p=>({x:Math.round(p.x),y:Math.round(p.y)}));if(C.length)e.pts=C;else delete e.pts}
 function nearestLeg(id,w){const g=GE.get(id);if(!g)return 0;let best=0,bd=1e18;const P=g.P;
   for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k],L=dist(a,b)||1,t=Math.max(0,Math.min(1,((w.x-a.x)*(b.x-a.x)+(w.y-a.y)*(b.y-a.y))/(L*L))),d=Math.hypot(w.x-a.x-t*(b.x-a.x),w.y-a.y-t*(b.y-a.y));
     if(d<bd){bd=d;best=P[k].leg||0}}return best}
@@ -578,7 +584,7 @@ function renderCanvas(){
   for(const ed of sc.edges){const q=geom(ed);if(!q)continue;GE.set(ed.id,q);const A=item(ed.f),B=item(ed.t);
     const pl=inFuture(A)||inFuture(B),s=sel.has(ed.id),rel=sn&&(ed.f===sn||ed.t===sn),mk=s||rel?'arrS':pl?'arrP':ed.c==='ok'?'arrOk':ed.c==='no'?'arrNo':ed.c==='acc'?'arrS':'arr';
     e+=`<g class="eg${pl?' planned':''}${ed.c?' c-'+ed.c:''}${s?' sel':''}${rel?' rel':''}${sn&&!rel?' dimd':''}" data-eid="${esc(ed.id)}"><path class="eh" d="${q.d}"/><path class="ev" d="${q.d}" ${ed.und?'':`marker-end="url(#${mk})"`} ${ed.bi?`marker-start="url(#${mk})"`:''}/>${ed.l&&editing!=='e:'+ed.id?`<text x="${q.mx}" y="${q.my+(s?-9:3.5)}">${esc(ed.l)}</text>`:''}</g>`;
-    if(s&&sel.size===1)hd+=`${q.mids.map(m=>`<circle class="wm" data-leg="${m.leg}" cx="${m.x}" cy="${m.y}" r="4"/>`).join('')}${(ed.pts||[]).map((w,i)=>`<circle class="wp" data-wi="${i}" cx="${w.x}" cy="${w.y}" r="5.5"/>`).join('')}<circle class="ep" data-ep="f" cx="${q.p.x}" cy="${q.p.y}" r="5.5"/><circle class="ep" data-ep="t" cx="${q.q.x}" cy="${q.q.y}" r="5.5"/>`;
+    if(s&&sel.size===1)hd+=`${(isOrtho(ed)?[]:ed.pts||[]).map((w,i)=>`<circle class="wp" data-wi="${i}" cx="${w.x}" cy="${w.y}" r="5.5"/>`).join('')}<circle class="ep" data-ep="f" cx="${q.p.x}" cy="${q.p.y}" r="5.5"/><circle class="ep" data-ep="t" cx="${q.q.x}" cy="${q.q.y}" r="5.5"/>`;
     if(s&&sel.size===1&&editing!=='e:'+ed.id)n+=`<button class="more em" data-more="${esc(ed.id)}" title="Свойства и заметка" style="left:${q.mx+9}px;top:${q.my-27}px">⋯</button>`;
     if(editing==='e:'+ed.id)n+=`<input class="ren elab" id="ren" value="${esc(ed.l)}" placeholder="что происходит" style="left:${q.mx-75}px;top:${q.my-12}px">`}
   $('#groups').innerHTML=g;$('#nodes').innerHTML=n;$('#edges').innerHTML=e;$('#handles').innerHTML=hd;
@@ -820,7 +826,8 @@ stage.addEventListener('pointerdown',ev=>{
     const roots=[...sel].map(item).filter(Boolean),mv=new Map();for(const i of roots){mv.set(i.id,i);if(i.g)desc(i.id).forEach(d=>mv.set(d.id,d))}
     drag={type:'move',id,roots,sx:w.x,sy:w.y,mv:[...mv.values()].map(m=>({m,x:m.x,y:m.y})),moved:0};renderCanvas()}
   else if(eg){const id=eg.dataset.eid;if(ev.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else sel=new Set([id]);
-    drag={type:'bend',e:edge(id),moved:0,sx:w.x,sy:w.y,leg:nearestLeg(id,w)};renderCanvas()}
+    const e2=edge(id);drag=isOrtho(e2)?{type:'seg',e:e2,k:nearestSeg(id,w),moved:0,sx:w.x,sy:w.y}:{type:'bend',e:e2,moved:0,sx:w.x,sy:w.y,leg:nearestLeg(id,w)};renderCanvas();
+    if(drag.type==='seg'){const g=GE.get(id);drag.P=g?g.P.map(p=>({x:p.x,y:p.y})):[]}}
   else{const r=stage.getBoundingClientRect();drag={type:'marq',x0:ev.clientX-r.left,y0:ev.clientY-r.top,add:ev.shiftKey,moved:0}}});
 window.addEventListener('pointermove',ev=>{if(!drag)return;
   if(drag.type==='pan'){view.x=drag.vx+ev.clientX-drag.cx;view.y=drag.vy+ev.clientY-drag.cy;applyView();return}
@@ -833,6 +840,21 @@ window.addEventListener('pointermove',ev=>{if(!drag)return;
     if(!ox&&!oy){const ds={l:w.x-r.x,r:r.x+r.w-w.x,t:w.y-r.y,b:r.y+r.h-w.y};s=Object.keys(ds).sort((a,b)=>ds[a]-ds[b])[0]}else if(ox>=oy)s=w.x<r.x?'l':'r';else s=w.y<r.y?'t':'b';
     let o=(s==='l'||s==='r')?(w.y-r.y)/r.h:(w.x-r.x)/r.w;o=Math.max(.1,Math.min(.9,o));for(const m of [.25,.5,.75])if(Math.abs(o-m)<.07)o=m;
     e[f?'fa':'ta']=s;e[f?'fo':'to']=+o.toFixed(2)}
+  else if(drag.type==='seg'){const e=drag.e,P=drag.P,k=drag.k,n=P.length,T=7/view.k;
+    // Крайний отрезок закреплён на узле: тянем его — точка присоединения едет вдоль края узла.
+    const slide=f=>{const r=rect(item(f?e.f:e.t)),sd=sidesOf(e,rect(item(e.f)),rect(item(e.t)))[f?0:1],vert=sd==='l'||sd==='r',raw=vert?(w.y-r.y)/r.h:(w.x-r.x)/r.w;
+      let o=Math.max(.1,Math.min(.9,raw));for(const m of [.25,.5,.75])if(Math.abs(o-m)<.06)o=m;e[f?'fo':'to']=+o.toFixed(2);
+      if(e.pts&&e.pts.length){const c=e.pts[f?0:e.pts.length-1];if(vert)c.y=Math.round(r.y+r.h*o);else c.x=Math.round(r.x+r.w*o)}return raw};
+    if(drag.i!=null)e.pts[drag.i]={x:Math.round(w.x),y:Math.round(w.y)};
+    else if(n===2){const raw=slide(true);slide(false);
+      if(raw<-.6||raw>1.6){e.pts=[{x:Math.round(w.x),y:Math.round(w.y)}];drag.i=0} // прямую линию утянули далеко за узел: делаем обход
+    }
+    else if(k===1)slide(true);
+    else if(k===n-1)slide(false);
+    else{const C=P.slice(1,-1).map(p=>({x:p.x,y:p.y})),h=Math.abs(P[k].y-P[k-1].y)<.5;let v=Math.round(h?w.y:w.x);
+      for(const o of [P[k-2],P[k+1]]){const ov=h?o.y:o.x;if(Math.abs(ov-v)<T)v=Math.round(ov)}
+      if(h){C[k-2].y=v;C[k-1].y=v}else{C[k-2].x=v;C[k-1].x=v}
+      e.pts=C}}
   else if(drag.type==='bend'||drag.type==='wp'){const e=drag.e;
     if(drag.type==='bend'){e.pts=e.pts||[];e.pts.splice(drag.leg,0,{x:0,y:0});drag.type='wp';drag.i=drag.leg}
     let x=Math.round(w.x),y=Math.round(w.y);const g=GE.get(e.id),P=g?g.P:[],T=7/view.k,nb=[e.pts[drag.i-1]||P[1],e.pts[drag.i+1]||P[P.length-2]];
@@ -850,6 +872,7 @@ window.addEventListener('pointerup',ev=>{if(!drag)return;const d=drag;drag=null;
     else if(!d.add){sel.clear();if(flow){flow=null;hideTok()}}
     renderCanvas()}
   else if(d.type==='port'){if(d.moved>3)commitOps([],`перецепил линию ${qt(nm(d.e.f))} → ${qt(nm(d.e.t))}`)}
+  else if(d.type==='seg'){if(d.moved>3){computePorts();tidy(d.e);commitOps([],`изменил путь линии ${qt(nm(d.e.f))} → ${qt(nm(d.e.t))}`)}}
   else if(d.type==='bend'||d.type==='wp'){if(d.moved>3)commitOps([],`изменил путь линии ${qt(nm(d.e.f))} → ${qt(nm(d.e.t))}`)}
   else if(d.type==='resize'){if(d.moved>3){const ops=reparent(sc.items.filter(i=>i!==d.g));commitOps(ops,`изменил размер контура ${qt(d.g.t)}`)}}
   else if(d.type==='move'){if(d.moved>3){const ops=reparent(d.roots.filter(i=>!(i.p&&sel.has(i.p))));commitOps(ops,d.roots.length>1?`подвинул ${d.roots.length} объекта`:`подвинул ${qt(d.roots[0].t)}`)}}});
