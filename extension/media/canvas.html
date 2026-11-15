@@ -703,7 +703,7 @@ stage.addEventListener('pointerdown',ev=>{
     drag={type:'move',id,roots,sx:w.x,sy:w.y,mv:[...mv.values()].map(m=>({m,x:m.x,y:m.y})),moved:0};renderCanvas()}
   else if(eg){const id=eg.dataset.eid;if(ev.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else sel=new Set([id]);
     const e2=edge(id);drag=isOrtho(e2)?{type:'seg',e:e2,k:nearestSeg(id,w),moved:0,sx:w.x,sy:w.y}:{type:'bend',e:e2,moved:0,sx:w.x,sy:w.y,leg:nearestLeg(id,w)};renderCanvas();
-    if(drag.type==='seg'){const g=GE.get(id);drag.P=g?g.P.map(p=>({x:p.x,y:p.y})):[]}}
+    if(drag.type==='seg'){const g=GE.get(id);drag.g=g;drag.P=g.P.map(p=>({x:p.x,y:p.y}));drag.fo0=e2.fo;drag.to0=e2.to;drag.pts0=e2.pts?e2.pts.map(p=>({x:p.x,y:p.y})):null}}
   else{const r=stage.getBoundingClientRect();drag={type:'marq',x0:ev.clientX-r.left,y0:ev.clientY-r.top,add:ev.shiftKey,moved:0}}});
 window.addEventListener('pointermove',ev=>{if(!drag)return;
   if(drag.type==='pan'){view.x=drag.vx+ev.clientX-drag.cx;view.y=drag.vy+ev.clientY-drag.cy;applyView();return}
@@ -716,20 +716,20 @@ window.addEventListener('pointermove',ev=>{if(!drag)return;
     if(!ox&&!oy){const ds={l:w.x-r.x,r:r.x+r.w-w.x,t:w.y-r.y,b:r.y+r.h-w.y};s=Object.keys(ds).sort((a,b)=>ds[a]-ds[b])[0]}else if(ox>=oy)s=w.x<r.x?'l':'r';else s=w.y<r.y?'t':'b';
     let o=(s==='l'||s==='r')?(w.y-r.y)/r.h:(w.x-r.x)/r.w;o=Math.max(.1,Math.min(.9,o));for(const m of [.25,.5,.75])if(Math.abs(o-m)<.07)o=m;
     e[f?'fa':'ta']=s;e[f?'fo':'to']=+o.toFixed(2)}
-  else if(drag.type==='seg'){const e=drag.e,P=drag.P,k=drag.k,n=P.length,T=7/view.k;
-    // Крайний отрезок закреплён на узле: тянем его — точка присоединения едет вдоль края узла.
-    const slide=f=>{const r=rect(item(f?e.f:e.t)),sd=sidesOf(e,rect(item(e.f)),rect(item(e.t)))[f?0:1],vert=sd==='l'||sd==='r',raw=vert?(w.y-r.y)/r.h:(w.x-r.x)/r.w;
-      let o=Math.max(.1,Math.min(.9,raw));for(const m of [.25,.5,.75])if(Math.abs(o-m)<.06)o=m;e[f?'fo':'to']=+o.toFixed(2);
-      if(e.pts&&e.pts.length){const c=e.pts[f?0:e.pts.length-1];if(vert)c.y=Math.round(r.y+r.h*o);else c.x=Math.round(r.x+r.w*o)}return raw};
-    if(drag.i!=null)e.pts[drag.i]={x:Math.round(w.x),y:Math.round(w.y)};
-    else if(n===2){const raw=slide(true);slide(false);
-      if(raw<-.6||raw>1.6){e.pts=[{x:Math.round(w.x),y:Math.round(w.y)}];drag.i=0} // прямую линию утянули далеко за узел: делаем обход
-    }
-    else if(k===1)slide(true);
-    else if(k===n-1)slide(false);
-    else{const C=P.slice(1,-1).map(p=>({x:p.x,y:p.y})),h=Math.abs(P[k].y-P[k-1].y)<.5;let v=Math.round(h?w.y:w.x);
-      for(const o of [P[k-2],P[k+1]]){const ov=h?o.y:o.x;if(Math.abs(ov-v)<T)v=Math.round(ov)}
-      if(h){C[k-2].y=v;C[k-1].y=v}else{C[k-2].x=v;C[k-1].x=v}
+  else if(drag.type==='seg'){const e=drag.e,P=drag.P,k=drag.k,n=P.length,T=7/view.k,g=drag.g,h=Math.abs(P[k].y-P[k-1].y)<.5,first=k===1,last=k===n-1;
+    // каждый раз считаем от состояния на начало перетаскивания
+    for(const [key,val] of [['fo',drag.fo0],['to',drag.to0]]){if(val==null)delete e[key];else e[key]=val}
+    if(drag.pts0)e.pts=drag.pts0.map(q=>({x:q.x,y:q.y}));else delete e.pts;
+    const end=f=>{const r=rect(item(f?e.f:e.t)),sd=sidesOf(e,rect(item(e.f)),rect(item(e.t)))[f?0:1],vert=sd==='l'||sd==='r';return{f,r,vert,v:vert?(w.y-r.y)/r.h:(w.x-r.x)/r.w}};
+    const ends=[first&&end(true),last&&end(false)].filter(Boolean);
+    if(ends.length&&ends.every(x=>x.v>=.1&&x.v<=.9)){ // отрезок у узла, тянем в пределах его края: едет точка присоединения
+      for(const x of ends){let o=x.v;for(const m of [.25,.5,.75])if(Math.abs(o-m)<.06)o=m;e[x.f?'fo':'to']=+o.toFixed(2);
+        if(e.pts&&e.pts.length){const c=e.pts[x.f?0:e.pts.length-1];if(x.vert)c.y=Math.round(x.r.y+x.r.h*o);else c.x=Math.round(x.r.x+x.r.w*o)}}}
+    else{const S=20,C=P.slice(1,-1).map(q=>({x:q.x,y:q.y}));let i0=k-2,i1=k-1; // отрезок уезжает целиком; у узла остаётся короткий выход
+      if(first){const a={x:g.p.x+g.p.nx*S,y:g.p.y+g.p.ny*S};C.unshift(a,{x:a.x,y:a.y});i0=1;i1+=2}
+      if(last){const c={x:g.q.x+g.q.nx*S,y:g.q.y+g.q.ny*S};C.push({x:c.x,y:c.y},c);i1=C.length-2}
+      let v=Math.round(h?w.y:w.x);for(const o of [P[k-2],P[k+1]]){if(!o)continue;const ov=h?o.y:o.x;if(Math.abs(ov-v)<T)v=Math.round(ov)}
+      if(h){C[i0].y=v;C[i1].y=v}else{C[i0].x=v;C[i1].x=v}
       e.pts=C}}
   else if(drag.type==='bend'||drag.type==='wp'){const e=drag.e;
     if(drag.type==='bend'){e.pts=e.pts||[];e.pts.splice(drag.leg,0,{x:0,y:0});drag.type='wp';drag.i=drag.leg}
