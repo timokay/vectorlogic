@@ -1,0 +1,1092 @@
+<!doctype html>
+<!-- Собрано из prototype/factory-desk.html — не править руками, см. tools/build-extension.mjs -->
+<html lang="ru"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{CSP}}">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Схема</title>
+<style>
+/* Раскладка: рабочий стол в три колонки — дерево проекта, документ, канвас; панели канваса плавают над схемой. */
+:root{
+  --bg:#eef0f5; --panel:#ffffff; --canvas:#f8f9fc; --dot:#d3d8e4;
+  --ink:#161a23; --mute:#677184; --line:#dde1ea; --line2:#b9c0ce;
+  --accent:#3457e6; --gate:#b4740f; --prod:#0f7f68; --future:#7652ea; --danger:#cf3f36;
+  --shadow:0 1px 2px rgba(22,26,35,.08),0 4px 12px rgba(22,26,35,.06);
+  --ui:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --head:"Onest","Golos Text",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#0c0f15; --panel:#141923; --canvas:#0a0d13; --dot:#1e2532;
+  --ink:#e7ebf3; --mute:#8a94a8; --line:#242b39; --line2:#3a4458;
+  --accent:#7d97ff; --gate:#ffba49; --prod:#62d8ae; --future:#b9a0ff; --danger:#ff6f64;
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 6px 16px rgba(0,0,0,.35); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#0c0f15; --panel:#141923; --canvas:#0a0d13; --dot:#1e2532;
+  --ink:#e7ebf3; --mute:#8a94a8; --line:#242b39; --line2:#3a4458;
+  --accent:#7d97ff; --gate:#ffba49; --prod:#62d8ae; --future:#b9a0ff; --danger:#ff6f64;
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 6px 16px rgba(0,0,0,.35); color-scheme:dark }
+
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:14px;line-height:1.45}
+*{box-sizing:border-box}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;padding-block:10px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-family:var(--head);font-weight:700;font-size:16px;letter-spacing:-.01em}
+.tag{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);border:1px solid var(--line2);border-radius:999px;padding:2px 8px}
+.crumb{color:var(--mute);font-family:var(--mono);font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cols{display:grid;grid-template-columns:var(--c1,180px) 10px var(--c2,330px) 10px minmax(0,1fr);min-height:0}
+.cols.noscene{grid-template-columns:var(--c1,180px) 10px minmax(0,1fr)}
+.cols.noscene #sp2,.cols.noscene #stagePane{display:none}
+.split{cursor:col-resize;position:relative;touch-action:none}
+.split::after{content:"";position:absolute;left:4px;top:14px;bottom:14px;width:2px;border-radius:2px;background:transparent;transition:background .15s}
+.split:hover::after,.split:active::after{background:var(--accent)}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column}
+.ph{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);padding:10px 14px 6px}
+.phx{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:12px}
+.seg{display:flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:none;padding:2px 9px;font-size:12px;cursor:pointer;color:var(--mute);letter-spacing:0;text-transform:none}
+.seg button.on{background:var(--ink);color:var(--panel)}
+.btn{background:var(--panel);border:1px solid var(--line2);border-radius:7px;padding:3px 9px;cursor:pointer;white-space:nowrap;font-size:12.5px}
+.btn:hover{border-color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default;border-color:var(--line2)}
+
+/* дерево */
+.tree{overflow:auto;padding:0 6px 10px;display:flex;flex-direction:column;gap:1px}
+.fold{font-family:var(--mono);font-size:12px;color:var(--mute);padding:8px 8px 2px}
+.file{display:flex;align-items:center;gap:6px;width:100%;text-align:left;background:none;border:0;border-radius:7px;padding:6px 8px;cursor:pointer;font-size:13px}
+.file:hover{background:var(--canvas)}
+.file.on{background:color-mix(in srgb,var(--accent) 13%,var(--panel));color:var(--accent);font-weight:500}
+.file .has{margin-left:auto;font-size:10px;color:var(--mute);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
+.file span.nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* документ */
+.doc{overflow:auto;padding:4px 18px 18px}
+.doc h1{font-family:var(--head);font-size:22px;line-height:1.2;margin:8px 0 10px;text-wrap:balance;letter-spacing:-.01em}
+.doc h2{font-family:var(--head);font-size:16px;margin:14px 0 6px}
+.doc p{margin:0 0 10px;max-width:62ch}
+.doc ul{margin:0 0 10px;padding-left:20px;max-width:62ch}
+.doc code{font-family:var(--mono);font-size:.9em;background:var(--canvas);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.note{font-size:12.5px;color:var(--mute);border-left:2px solid var(--line2);padding-left:10px;margin:0 0 12px}
+.mdbar{display:flex;gap:4px;margin:6px 0 8px}
+.mdbar .btn{padding:2px 9px;font-size:12px;min-width:30px}
+.mdsrc{display:block;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--canvas);color:var(--ink);font-family:var(--mono);font-size:12.5px;line-height:1.6;padding:10px 12px;resize:none;outline:none;overflow:hidden}
+.mdsrc:focus{border-color:var(--accent)}
+.blk{border:1px solid var(--line);border-radius:10px;margin-top:14px;overflow:hidden}
+.blk-h{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:var(--canvas);padding:7px 10px;font-size:12px;color:var(--mute);cursor:pointer}
+.blk-h b{color:var(--ink);font-weight:600}
+.blk-h .chg{margin-left:auto;color:var(--prod);font-weight:500;white-space:nowrap}
+.blk pre{margin:0;border-top:1px solid var(--line);padding:10px 12px;font-family:var(--mono);font-size:12px;line-height:1.6;overflow-x:auto;white-space:pre}
+.blk pre .add{background:color-mix(in srgb,var(--prod) 18%,transparent);border-radius:3px}
+.blk pre .del{color:var(--danger);text-decoration:line-through;opacity:.8}
+.blk pre .sec{color:var(--mute)}
+
+/* сцена */
+.stage-pane{display:grid;grid-template-rows:minmax(0,1fr) auto auto}
+.stage{position:relative;overflow:hidden;background-color:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);touch-action:none;cursor:default;min-height:300px;user-select:none;-webkit-user-select:none}
+.stage.pan{cursor:grabbing}.stage.space{cursor:grab}
+.world{position:absolute;left:0;top:0;transform-origin:0 0}
+#svg,#svgTop{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+[hidden]{display:none!important}
+#marq{position:absolute;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:3px;pointer-events:none}
+
+.fl{position:absolute;display:flex;align-items:center;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:3px}
+.fl.tl{left:10px;top:10px;max-width:calc(100% - 210px);flex-wrap:wrap}
+.fl.tr{right:10px;bottom:10px}
+.fl.rail{right:10px;top:10px}
+
+.stitle{font-weight:600;font-size:12.5px;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:28px;height:28px;display:grid;place-items:center;border:0;background:none;border-radius:7px;cursor:pointer;color:var(--ink);font-size:14px;flex:none}
+.ib:hover{background:var(--canvas)}
+.ib:disabled{opacity:.35;cursor:default;background:none}
+.ib svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ib.go{background:var(--accent);color:var(--panel)}
+.ib.wide{width:auto;padding:0 8px;font-size:12px}
+.sepv{width:18px;height:1px;background:var(--line);margin:2px 0}
+.seph{width:1px;height:18px;background:var(--line);margin:0 2px}
+.pct{font-size:11.5px;color:var(--mute);min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
+.fl.tl select{border:0;background:none;font-size:12.5px;padding:4px 4px 4px 8px;max-width:190px;cursor:pointer;min-width:0}
+.cap{position:absolute;left:10px;top:52px;background:var(--panel);border:1px solid var(--line2);border-radius:9px;padding:4px 10px;font-size:12.5px;box-shadow:var(--shadow);max-width:min(70%,440px)}
+.dchip{border:1px solid color-mix(in srgb,var(--gate) 50%,var(--line));background:none;color:var(--gate);border-radius:999px;font-family:var(--mono);font-size:11px;padding:1px 8px;cursor:pointer;letter-spacing:0;margin-left:auto}
+.dchip.on{background:color-mix(in srgb,var(--gate) 14%,var(--panel))}
+.dif{margin:6px 0 10px}
+.dif .row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;font-size:12px;color:var(--mute);background:var(--canvas);border-bottom:1px solid var(--line)}
+.cap.bad{border-color:var(--danger);color:var(--danger)}
+.toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--ink);color:var(--panel);border-radius:999px;padding:4px 14px;font-size:12.5px;max-width:calc(100% - 24px);text-align:center}
+
+.legend{position:absolute;left:10px;bottom:10px;display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--mute);pointer-events:none}
+.legend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.legend i{width:14px;height:10px;border-radius:3px;border:1.5px solid var(--c,var(--line2));background:color-mix(in srgb,var(--c,var(--panel)) 14%,var(--panel))}
+.legend i.ln{height:0;border-width:2px 0 0;border-radius:0;background:none}
+.help{position:absolute;right:10px;bottom:10px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:600;color:var(--mute);box-shadow:var(--shadow)}
+.pop{position:absolute;right:10px;bottom:50px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;font-size:12.5px;display:grid;grid-template-columns:auto auto;gap:5px 14px;max-width:calc(100% - 20px);z-index:5}
+.pop b{font-weight:500;font-family:var(--mono);font-size:11.5px;color:var(--accent);white-space:nowrap}
+
+.insp{position:absolute;left:0;top:0;width:228px;max-height:calc(100% - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:8px;z-index:4;user-select:text;-webkit-user-select:text}
+.insp h3{margin:0;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);font-weight:500}
+.insp label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--mute)}
+.insp input,.insp select,.insp textarea{border:1px solid var(--line2);border-radius:7px;background:var(--canvas);padding:4px 7px;font-size:13px;color:var(--ink);width:100%;outline:none}
+.insp textarea{resize:vertical;min-height:54px;line-height:1.4}
+.insp input:focus,.insp select:focus,.insp textarea:focus{border-color:var(--accent)}
+.insp .row{display:flex;gap:6px;flex-wrap:wrap}
+.insp .btn.dng{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 50%,var(--line2))}
+
+.grp{position:absolute;border:1.5px solid color-mix(in srgb,var(--gc) 55%,transparent);border-radius:14px;background:color-mix(in srgb,var(--gc) 5%,transparent);pointer-events:none;--gc:var(--line2)}
+.grp.g-zone{--gc:var(--mute);background:transparent}
+.grp.g-area{--gc:var(--accent)} .grp.g-gate{--gc:var(--gate)} .grp.g-prod{--gc:var(--prod)}
+.grp.g-future{--gc:var(--future);border-style:dashed}
+.grp.sel{box-shadow:0 0 0 2px var(--accent)}
+.gt{position:absolute;left:10px;top:-11px;display:flex;align-items:center;gap:6px;background:var(--canvas);border:1px solid color-mix(in srgb,var(--gc) 55%,transparent);color:color-mix(in srgb,var(--gc) 75%,var(--ink));border-radius:999px;padding:1px 10px;font-size:11.5px;font-weight:600;letter-spacing:.02em;pointer-events:auto;cursor:grab;white-space:nowrap}
+.rs{position:absolute;right:-6px;bottom:-6px;width:13px;height:13px;border-radius:4px;background:var(--panel);border:2px solid var(--accent);pointer-events:auto;cursor:nwse-resize}
+.node{position:absolute;display:flex;align-items:center;gap:8px;background:var(--panel);border:1.5px solid var(--nb);border-radius:10px;padding:6px 10px 6px 8px;box-shadow:var(--shadow);cursor:grab;--nb:var(--line2)}
+.nic{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:7px;background:color-mix(in srgb,var(--nb) 16%,var(--panel));color:color-mix(in srgb,var(--nb) 70%,var(--ink))}
+.nic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.tx{min-width:0;flex:1}
+.nt{font-weight:600;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ns{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k-actor{--nb:var(--ink)}
+.k-ext{background:var(--canvas)}
+.k-gate{--nb:var(--gate);background:color-mix(in srgb,var(--gate) 10%,var(--panel))}
+.k-prod{--nb:var(--prod);background:color-mix(in srgb,var(--prod) 9%,var(--panel))}
+.k-state{border-style:dotted;box-shadow:none}
+.k-state .nt{color:var(--mute);font-weight:500}
+.node.planned{--nb:var(--future);border-style:dashed;background:color-mix(in srgb,var(--future) 7%,var(--panel));box-shadow:none}
+.node.sel{outline:2px solid var(--accent);outline-offset:2px}
+.node.lit{box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 30%,transparent)}
+.node.here{box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 55%,transparent)}
+.node.stuck{box-shadow:0 0 0 5px color-mix(in srgb,var(--danger) 45%,transparent);--nb:var(--danger)}
+.handle{position:absolute;right:-7px;top:50%;width:13px;height:13px;margin-top:-6.5px;border-radius:50%;background:var(--panel);border:2px solid var(--accent);cursor:crosshair;opacity:0;transition:opacity .15s}
+.node:hover .handle,.node.sel .handle{opacity:1}
+.more{position:absolute;right:-9px;top:-10px;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:var(--mute);font-size:12px;line-height:1;cursor:pointer;opacity:0;transition:opacity .15s;padding:0;box-shadow:var(--shadow)}
+.node:hover .more,.node.sel .more,.gt:hover .more,.grp.sel .more,.more.em{opacity:1}
+.more:hover{color:var(--accent);border-color:var(--accent)}
+.gt .more{position:static;width:16px;height:16px;box-shadow:none}
+.more.em{right:auto}
+.node.noh .handle{display:none}
+.ep{fill:var(--accent);stroke:var(--panel);stroke-width:2;pointer-events:all;cursor:move}
+.stsel{font-weight:600}
+.mdwrap{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);border:1px solid var(--line);border-radius:8px;background:var(--canvas);overflow:hidden}
+.mdwrap:focus-within{border-color:var(--accent)}
+.gut{padding:10px 7px 10px 9px;text-align:right;color:var(--mute);font-family:var(--mono);font-size:12.5px;line-height:1.6;user-select:none;border-right:1px solid var(--line);opacity:.75;font-variant-numeric:tabular-nums}
+.mdwrap .mdsrc{border:0;border-radius:0;background:transparent}
+.mir{position:absolute;visibility:hidden;left:0;top:0;font-family:var(--mono);font-size:12.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:break-word;pointer-events:none}
+.doc h3{font-size:14px;margin:12px 0 4px}
+.doc ol{margin:0 0 10px;padding-left:24px;max-width:62ch}
+.doc li{margin:2px 0}
+.doc li input{margin:0 4px 0 0;vertical-align:-2px;accent-color:var(--accent)}
+.doc .dn,.doc del{color:var(--mute);text-decoration:line-through}
+.doc a{color:var(--accent)}
+.doc hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.doc pre.code{font-family:var(--mono);font-size:12px;background:var(--canvas);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-x:auto;margin:0 0 10px}
+.doc,.tree,.log>div,.insp,.blk pre{scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable}
+.doc:hover,.tree:hover,.log>div:hover,.insp:hover,.blk pre:hover{scrollbar-color:var(--line2) transparent}
+.ndot{position:absolute;right:6px;bottom:5px;width:7px;height:7px;border-radius:50%;background:var(--gate)}
+.dive{border:0;background:var(--accent);color:var(--panel);border-radius:5px;font-size:10px;line-height:1;padding:3px 5px;cursor:pointer;font-weight:600}
+.node .dive{position:absolute;right:6px;top:5px}
+.plays{position:absolute;left:0;bottom:calc(100% + 4px);display:flex;flex-direction:column-reverse;gap:2px;align-items:flex-start}
+.play{border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line2));background:var(--panel);color:var(--accent);border-radius:999px;font-size:10px;line-height:1;padding:3px 7px 3px 5px;cursor:pointer;white-space:nowrap;font-weight:500}
+.play:hover{background:var(--accent);color:var(--panel)}
+.ren{width:100%;border:0;border-bottom:1.5px solid var(--accent);background:transparent;font-weight:600;font-size:13px;padding:0;outline:none;color:var(--ink)}
+.elab{position:absolute;width:150px;background:var(--panel);border:1.5px solid var(--accent);border-radius:6px;padding:2px 6px;font-weight:500;font-size:11.5px;text-align:center}
+
+.eg .ev{fill:none;stroke:var(--ec,var(--line2));stroke-width:1.6}
+.eg .eh{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
+.eg text{font-family:var(--ui);font-size:10.5px;fill:color-mix(in srgb,var(--ec,var(--mute)) 60%,var(--mute));paint-order:stroke;stroke:var(--canvas);stroke-width:5px;stroke-linejoin:round;text-anchor:middle;pointer-events:none}
+.eg.planned{--ec:var(--future)} .eg.planned .ev{stroke-dasharray:6 5}
+.eg.c-ok{--ec:var(--prod)} .eg.c-no{--ec:var(--danger)} .eg.c-acc{--ec:var(--accent)}
+.eg.sel .ev,.eg.rel .ev{stroke:var(--accent);stroke-width:2.4}
+.eg.sel text,.eg.rel text{fill:var(--accent)}
+.eg.dimd{opacity:.22}
+.eg.lit .ev{stroke:var(--accent);stroke-width:2.6;stroke-dasharray:7 6;animation:flowa .5s linear infinite}
+.eg.done .ev{stroke:var(--accent);stroke-width:2.4}
+@keyframes flowa{to{stroke-dashoffset:-13}}
+.wp{fill:var(--panel);stroke:var(--accent);stroke-width:2;pointer-events:all;cursor:move}
+.wm{fill:var(--panel);stroke:var(--accent);stroke-width:1.5;opacity:.55;pointer-events:all;cursor:copy}
+.wm:hover{opacity:1}
+#arr path{fill:var(--line2)} #arrP path{fill:var(--future)} #arrS path{fill:var(--accent)} #arrOk path{fill:var(--prod)} #arrNo path{fill:var(--danger)}
+#tmp{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:4 4}
+#tok{fill:var(--accent);stroke:var(--panel);stroke-width:2.5}
+#tokh{fill:var(--accent);opacity:.22}
+.node,.grp,.eg{transition:opacity .25s,box-shadow .2s}
+.running .node:not(.lit),.running .grp,.running .eg:not(.lit):not(.done){opacity:.2}
+
+/* журнал */
+.strip{display:flex;gap:16px;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:var(--panel);padding:6px 12px;font-size:12px;color:var(--mute);cursor:pointer;text-align:left}
+.strip b{color:var(--ink);font-weight:600}
+.strip .w b{color:var(--gate)}
+.sp{flex:1}
+.log{display:grid;grid-template-columns:1.3fr 1fr 1fr;border-top:1px solid var(--line);height:176px}
+.log>div{min-width:0;overflow:auto;padding:0 12px 10px}
+.log>div+div{border-left:1px solid var(--line)}
+.lh{position:sticky;top:0;background:var(--panel);display:flex;align-items:center;gap:8px;padding:8px 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}
+.lh .btn{font-size:11.5px;padding:2px 8px;letter-spacing:0;text-transform:none;margin-left:auto}
+.op{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:4px 6px;cursor:pointer;font-family:var(--mono);font-size:12px}
+.op:hover{background:var(--canvas)}
+.op.cur{background:color-mix(in srgb,var(--accent) 12%,var(--panel))}
+.op.undone{opacity:.4;text-decoration:line-through}
+.op.lay{color:var(--mute)}
+.op i{display:block;font-family:var(--ui);font-style:normal;font-size:12px;color:var(--mute);padding-left:14px}
+.op b{font-weight:500;color:var(--accent)}
+.op2{font-family:var(--mono);font-size:12px;padding:4px 6px}
+.op2 b{font-weight:500;color:var(--accent)}
+.op2 i{display:block;font-family:var(--ui);font-style:normal;font-size:12px;color:var(--mute);padding-left:14px}
+.lh2{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);padding:10px 0 4px}
+.tl{font-family:var(--mono);font-size:12px;padding:2px 6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.tl.add{color:var(--prod)} .tl.del{color:var(--danger)}
+.chgd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--gate);border:1px solid color-mix(in srgb,var(--gate) 45%,var(--line));border-radius:8px;padding:5px 10px;margin:6px 0 8px}
+.chgd .btn{margin-left:auto;font-size:11.5px;padding:1px 8px}
+.file .mod{width:7px;height:7px;border-radius:50%;background:var(--gate);flex:none}
+.warn{font-size:12.5px;padding:4px 0 4px 16px;position:relative}
+.warn::before{content:"";position:absolute;left:2px;top:10px;width:7px;height:7px;border-radius:50%;background:var(--gate)}
+.ok{font-size:12.5px;color:var(--mute);padding:4px 0}
+
+@media (max-width:920px){
+  html,body{height:auto}
+  .app{height:auto}
+  .cols,.cols.noscene{grid-template-columns:minmax(0,1fr);gap:10px}
+  .split{display:none}
+  .tree{flex-direction:row;overflow-x:auto;padding:0 8px 8px}
+  .fold{display:none}
+  .file{width:auto;flex:none}
+  .doc{max-height:46vh}
+  .stage{height:66vh}
+  .log{grid-template-columns:minmax(0,1fr);height:auto}
+  .log>div{max-height:200px}
+  .log>div+div{border-left:0;border-top:1px solid var(--line)}
+  .legend{display:none}
+  .insp{width:200px}
+}
+@media (prefers-reduced-motion:reduce){ .eg.lit .ev{animation:none} .node,.grp,.eg{transition:none} }
+
+html.embedded,html.embedded body{height:100%;margin:0}
+.embedded .app{height:100%;padding:0;gap:0;grid-template-rows:minmax(0,1fr)}
+.embedded .top,.embedded .cols>nav,.embedded .cols>section:not(#stagePane),.embedded .split{display:none}
+.embedded .cols,.embedded .cols.noscene{grid-template-columns:minmax(0,1fr);gap:0}
+.embedded .cols.noscene #stagePane{display:grid}
+.embedded .pane{border:0;border-radius:0}
+.embedded .stage{height:auto}
+.embedded .legend{display:flex}
+.embedded .log{grid-template-columns:1.3fr 1fr 1fr;height:176px}
+#vlerr{position:absolute;left:10px;right:10px;bottom:52px;z-index:6;background:var(--panel);border:1px solid var(--danger);color:var(--danger);border-radius:9px;padding:6px 10px;font-size:12.5px;box-shadow:var(--shadow)}
+#vlempty{position:absolute;inset:0;z-index:7;display:grid;place-items:center;text-align:center;background:var(--canvas);color:var(--mute);padding:24px}
+#vlempty p{margin:0 0 12px}
+</style></head>
+<body>
+
+<div class="app">
+  <header class="top">
+    <span class="brand">Стол фабрики</span>
+    <span class="tag">прототип опыта</span>
+    <span class="crumb" id="crumb"></span>
+  </header>
+  <div class="cols" id="cols">
+    <nav class="pane"><div class="ph">Проект</div><div class="tree" id="tree"></div></nav>
+    <div class="split" id="sp1"></div>
+    <section class="pane"><div class="ph phx"><span>Документ</span><button class="dchip" id="dchip" hidden></button><span class="seg"><button id="mv" class="on">Просмотр</button><button id="mm">MD</button></span></div><div class="doc" id="doc"></div></section>
+    <div class="split" id="sp2"></div>
+    <section class="pane stage-pane" id="stagePane">
+      <div class="stage" id="stage">
+        <div class="world" id="world">
+          <div id="groups"></div>
+          <svg id="svg" aria-hidden="true">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+              <marker id="arrP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+              <marker id="arrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+              <marker id="arrOk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+              <marker id="arrNo" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker>
+            </defs>
+            <g id="edges"></g>
+            <path id="tmp" d="" />
+            <circle id="tokh" r="13" cx="-999" cy="-999" /><circle id="tok" r="6.5" cx="-999" cy="-999" />
+          </svg>
+          <div id="nodes"></div>
+          <svg id="svgTop" aria-hidden="true"><g id="handles"></g></svg>
+        </div>
+        <div id="marq" hidden></div>
+
+        <div class="fl tl"><button class="ib" id="back" hidden title="Назад к карте">←</button><span class="stitle" id="stitle"></span><select class="stsel" id="stsel" hidden aria-label="Схема документа"></select><span class="seph"></span><select id="scn" aria-label="Сценарий потока"></select><button class="ib" id="fb" title="Шаг назад">‹</button><button class="ib go" id="run" title="Запустить сценарий">▶</button><button class="ib" id="ff" title="Шаг вперёд">›</button></div>
+        <div class="fl rail">
+          <button class="ib" id="addn" title="Новый узел"><svg viewBox="0 0 16 16"><rect x="1.8" y="4" width="9.4" height="8" rx="2"/><path d="M13.5 2v4M11.5 4h4"/></svg></button>
+          <button class="ib" id="addg" title="Новый контур: вокруг выбранного или пустой"><svg viewBox="0 0 16 16"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2.5" stroke-dasharray="2.4 2"/></svg></button>
+          <span class="seph"></span>
+          <button class="ib" id="undo" title="Отменить">↶</button>
+          <button class="ib" id="redo" title="Вернуть">↷</button>
+          <button class="ib" id="reset" title="Вернуть схему, какой она была при открытии">⟲</button>
+        </div>
+        <div class="fl tr">
+          <button class="ib" id="zo" title="Мельче">−</button><span class="pct" id="pct">100%</span><button class="ib" id="zi" title="Крупнее">+</button>
+          <button class="ib wide" id="fit" title="Вписать схему в окно">Вписать</button>
+          <span class="seph"></span><button class="ib" id="helpb" title="Подсказки и клавиши">?</button>
+        </div>
+        <div class="insp" id="insp" hidden></div>
+        <div class="legend" id="legend"></div>
+        <div class="cap" id="cap" hidden></div>
+        <div class="pop" id="pop" hidden><b>тянуть по пустому</b><span>выделить рамкой</span><b>Shift + клик</b><span>добавить к выделенному</span><b>пробел + тянуть, ПКМ, колесо</b><span>двигать канвас</span><b>⌘ / Ctrl + колесо</b><span>масштаб</span><b>двойной клик по пустому</b><span>новый узел</span><b>двойной клик по названию</b><span>переименовать</span><b>двойной клик по линии</b><span>написать текст на связи</span><b>точка справа от узла</b><span>протянуть связь</span><b>тянуть линию или кружок на ней</b><span>добавить точку изгиба</span><b>двойной клик по точке изгиба</b><span>убрать её</span><b>концы выбранной линии</b><span>перецепить по краю узла</span><b>⋯ на узле или линии</b><span>свойства и заметка</span><b>уголок контура</b><span>изменить размер</span><b>Delete</b><span>удалить выбранное</span><b>⌘Z / ⇧⌘Z</b><span>отменить / вернуть</span><b>Esc</b><span>снять выделение и прогон</span></div>
+        <div class="toast" id="toast" hidden></div>
+      </div>
+      <button class="strip" id="strip"></button>
+      <div class="log" id="log">
+        <div><div class="lh"><span>Уйдёт агенту · итог</span><button class="btn" id="copy">Скопировать</button></div><div id="net"></div></div>
+        <div><div class="lh">История · клик возвращает</div><div id="ops"></div></div>
+        <div><div class="lh">Схема замечает</div><div id="warns"></div></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script nonce="{{NONCE}}">
+const NW=188,NH=54;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const qt=s=>'«'+esc(s)+'»';
+const N=(id,t,s,k,p,x,y,x2)=>Object.assign({id,t,s,k,p,x,y},x2||{});
+const G=(id,t,gk,p,x,y,w,h,x2)=>Object.assign({id,t,gk,p,x,y,w,h,g:1},x2||{});
+const E=(f,t,l,x2)=>Object.assign({id:f+'>'+t,f,t,l:l||''},x2||{});
+const KN={actor:'человек',ext:'внешний сервис',place:'участок',gate:'шлюз',prod:'prod',state:'состояние'};
+const GN={zone:'территория',area:'участок',gate:'шлюз',prod:'prod',future:'план'};
+const CN={'':'поток',ok:'успех',no:'отказ',acc:'важное'};
+const KC={actor:'var(--ink)',gate:'var(--gate)',prod:'var(--prod)'};
+const IC={
+ actor:'<circle cx="8" cy="5.2" r="2.8"/><path d="M2.6 14c.5-3 2.6-4.4 5.4-4.4s4.9 1.4 5.4 4.4"/>',
+ ext:'<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2.2 2 2.2 10 0 12M8 2c-2.2 2-2.2 10 0 12"/>',
+ place:'<path d="M8 1.8l5.5 3v6.4L8 14.2l-5.5-3V4.8zM2.5 4.8L8 8l5.5-3.2M8 8v6.2"/>',
+ gate:'<path d="M8 1.8l5 1.8v4c0 3.2-2 5.4-5 6.6-3-1.2-5-3.4-5-6.6v-4z"/><path d="M5.8 8l1.6 1.6 2.9-3"/>',
+ prod:'<rect x="2.5" y="2.5" width="11" height="4.5" rx="1"/><rect x="2.5" y="9" width="11" height="4.5" rx="1"/><path d="M5 4.8h.01M5 11.2h.01"/>',
+ state:'<circle cx="8" cy="8" r="6"/><path d="M6.5 5.8v4.4M9.5 5.8v4.4"/>'};
+Object.assign(IC,{
+ bot:'<rect x="3" y="5.5" width="10" height="7.5" rx="2"/><path d="M8 2.5v3M6 9h.01M10 9h.01M1.5 9v2M14.5 9v2"/>',
+ db:'<ellipse cx="8" cy="4" rx="5" ry="2"/><path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>',
+ doc:'<path d="M4 1.8h5.5L12.5 5v9.2H4zM9.5 1.8V5h3M6 8.5h4.5M6 11h4.5"/>',
+ cloud:'<path d="M4.5 12.5a3 3 0 01-.4-6 4 4 0 017.7-.6 3.3 3.3 0 01-.3 6.6z"/>',
+ queue:'<path d="M2.5 4h11M2.5 8h11M2.5 12h7"/>',
+ branch:'<circle cx="4.5" cy="3.5" r="1.7"/><circle cx="4.5" cy="12.5" r="1.7"/><circle cx="11.5" cy="5.5" r="1.7"/><path d="M4.5 5.2v5.6M11.5 7.2c0 2.5-7 1.5-7 3.6"/>'});
+const IN={'':'по типу',bot:'агент',db:'база данных',doc:'документ',cloud:'облако',queue:'очередь',branch:'ветка'},SH={'':'как вся схема',o:'угловая',c:'плавная'};
+const icon=k=>`<svg viewBox="0 0 16 16">${IC[k]||IC.place}</svg>`;
+
+const SCENES={},DOCS=[],ST={};
+function initDoc(d){d.md0=d.md=d.md||'';d.scenes=d.scenes||[];d.cur=0;Object.defineProperty(d,'scene',{configurable:true,get(){return this.scenes[this.cur]||null}})}
+function initScene(k){const cur=JSON.parse(JSON.stringify({items:SCENES[k].items,edges:SCENES[k].edges}));
+  ST[k]={cur,hist:[{snap:JSON.stringify(cur),ops:[],lay:'как при открытии'}],idx:0,base:null,view:null,lines:'o'}}
+let docId='map',st=null,sc=null,sel=new Set(),editing=null,pending=null,backStack=[],seqN=0,tmp=null;
+let diffOpen=false;
+function docChip(d){const t=mdDiff(d),n=t.add.length+t.del.length,c=$('#dchip');c.hidden=!n;c.textContent=`текст +${t.add.length} −${t.del.length}`;c.title='Текст изменён. Нажми, чтобы увидеть разницу';c.classList.toggle('on',diffOpen);if(!n)diffOpen=false}
+let inspOpen=false,PO=new Map(),GE=new Map();
+let mdMode=false,logOpen=false,blkOpen=false,flow=null,inspKey='',spaceDown=false;
+const view={x:0,y:0,k:1};
+
+const item=id=>sc.items.find(i=>i.id===id);
+const edge=id=>sc.edges.find(e=>e.id===id);
+const one=()=>sel.size===1?[...sel][0]:null;
+const rect=i=>i.g?{x:i.x,y:i.y,w:i.w,h:i.h}:{x:i.x,y:i.y,w:NW,h:NH};
+const nm=id=>{const i=item(id);return i?i.t:'?'};
+const sceneOf=()=>DOCS.find(x=>x.id===docId).scene;
+function inKind(i,gk){let p=i.p;while(p){const g=item(p);if(!g)break;if(g.gk===gk)return true;p=g.p}return false}
+const inFuture=i=>(i.g&&i.gk==='future')||inKind(i,'future');
+function desc(gid){const out=[];(function w(id){for(const i of sc.items)if(i.p===id){out.push(i);if(i.g)w(i.id)}})(gid);return out}
+function groupAt(cx,cy,skip){let best=null;for(const g of sc.items){if(!g.g||skip.has(g.id))continue;
+  if(cx>=g.x&&cx<=g.x+g.w&&cy>=g.y&&cy<=g.y+g.h&&(!best||g.w*g.h<best.w*best.h))best=g}return best?best.id:null}
+
+/* ---------- геометрия связей ---------- */
+function sidePt(r,s,o){o=o==null?.5:o;return s==='l'?{x:r.x,y:r.y+r.h*o,nx:-1,ny:0}:s==='r'?{x:r.x+r.w,y:r.y+r.h*o,nx:1,ny:0}:s==='t'?{x:r.x+r.w*o,y:r.y,nx:0,ny:-1}:{x:r.x+r.w*o,y:r.y+r.h,nx:0,ny:1}}
+function sidesOf(e,a,b){const dx=b.x+b.w/2-a.x-a.w/2,dy=b.y+b.h/2-a.y-a.h/2;let sa,sb;
+  if(Math.abs(dx)>Math.abs(dy)*1.2){sa=dx>0?'r':'l';sb=dx>0?'l':'r'}else{sa=dy>0?'b':'t';sb=dy>0?'t':'b'}return[e.fa||sa,e.ta||sb]}
+function computePorts(){PO=new Map();const G={};
+  for(const e of sc.edges){const A=item(e.f),B=item(e.t);if(!A||!B)continue;const ra=rect(A),rb=rect(B),[sa,sb]=sidesOf(e,ra,rb);
+    const add=(n,s,end,o,ot)=>{if(o!=null){PO.set(e.id+end,o);return}(G[n+'|'+s]=G[n+'|'+s]||[]).push({k:e.id+end,v:(s==='l'||s==='r')?ot.y+ot.h/2:ot.x+ot.w/2})};
+    add(A.id,sa,'f',e.fo,rb);add(B.id,sb,'t',e.to,ra)}
+  for(const k in G){const L=G[k].sort((a,b)=>a.v-b.v),n=L.length;L.forEach((x,i)=>PO.set(x.k,n===1?.5:.22+.56*i/(n-1)))}}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function clean(P){const o=[];for(const p of P){const l=o[o.length-1];if(l&&dist(l,p)<.5)continue;
+  const m=o[o.length-2];if(m&&l&&((Math.abs(m.x-l.x)<.5&&Math.abs(l.x-p.x)<.5)||(Math.abs(m.y-l.y)<.5&&Math.abs(l.y-p.y)<.5)))o[o.length-1]=p;else o.push(p)}return o}
+function hits(P){let n=0;for(let k=1;k<P.length-2;k++){const u=P[k],v=P[k+1],x0=Math.min(u.x,v.x),x1=Math.max(u.x,v.x),y0=Math.min(u.y,v.y),y1=Math.max(u.y,v.y);
+  for(const i of sc.items){if(i.g)continue;if(x1>i.x+2&&x0<i.x+NW-2&&y1>i.y+2&&y0<i.y+NH-2)n++}}return n}
+const plen=P=>{let s=0;for(let k=1;k<P.length;k++)s+=dist(P[k-1],P[k]);return s};
+function ortho(e,p,q){const S=20,a={x:p.x+p.nx*S,y:p.y+p.ny*S},b={x:q.x+q.nx*S,y:q.y+q.ny*S},ph=p.nx!==0,qh=q.nx!==0,W=e.pts||[];
+  if(W.length){const P=[p,a],n=W.length;
+    const rev=(a,b,c)=>{const x1=Math.sign(b.x-a.x),y1=Math.sign(b.y-a.y),x2=Math.sign(c.x-b.x),y2=Math.sign(c.y-b.y);return(x1&&x1===-x2&&!y1&&!y2)||(y1&&y1===-y2&&!x1&&!x2)};
+    const pick=(v,next,prefH)=>{const prev=P[P.length-2],u=P[P.length-1],H={x:v.x,y:u.y},V={x:u.x,y:v.y};
+      const bad=c=>{const q=[prev,u,c,v].concat(next?[next]:[]).filter((x,i,A)=>!i||dist(x,A[i-1])>.5);let k=0;for(let j=2;j<q.length;j++)if(rev(q[j-2],q[j-1],q[j]))k++;return k};
+      const [A,B]=prefH?[H,V]:[V,H];return bad(B)<bad(A)?B:A};
+    W.forEach((w,i)=>{P.push(Object.assign(pick(w,null,ph),{leg:i}),{x:w.x,y:w.y,leg:i})});
+    P.push(Object.assign(pick(b,q,!qh),{leg:n}),{x:b.x,y:b.y,leg:n},{x:q.x,y:q.y,leg:n});return clean(P)}
+  const hh=mx=>[p,a,{x:mx,y:a.y},{x:mx,y:b.y},b,q],vv=my=>[p,a,{x:a.x,y:my},{x:b.x,y:my},b,q];
+  const span=(u,w)=>[(u+w)/2,u,w,Math.min(u,w)-34,Math.max(u,w)+34,(3*u+w)/4,(u+3*w)/4,Math.min(u,w)-110,Math.max(u,w)+110];
+  let C;if(ph&&qh)C=span(a.x,b.x).map(hh);else if(!ph&&!qh)C=span(a.y,b.y).map(vv);
+  else if(ph)C=[[p,a,{x:b.x,y:a.y},b,q]].concat(span(a.x,b.x).map(hh));
+  else C=[[p,a,{x:a.x,y:b.y},b,q]].concat(span(a.y,b.y).map(vv));
+  let best=null,bs=1e18;for(const c of C){const P=clean(c),s=hits(P)*1e5+plen(P)+P.length*6;if(s<bs){bs=s;best=P}}return best}
+function midsOf(P){const M=[];for(let k=1;k<P.length;k++)if(dist(P[k-1],P[k])>46)M.push({x:(P[k-1].x+P[k].x)/2,y:(P[k-1].y+P[k].y)/2,leg:P[k].leg||0});return M}
+function nearestLeg(id,w){const g=GE.get(id);if(!g)return 0;let best=0,bd=1e18;const P=g.P;
+  for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k],L=dist(a,b)||1,t=Math.max(0,Math.min(1,((w.x-a.x)*(b.x-a.x)+(w.y-a.y)*(b.y-a.y))/(L*L))),d=Math.hypot(w.x-a.x-t*(b.x-a.x),w.y-a.y-t*(b.y-a.y));
+    if(d<bd){bd=d;best=P[k].leg||0}}return best}
+function roundPath(P){let d=`M${P[0].x} ${P[0].y}`;for(let k=1;k<P.length-1;k++){const a=P[k-1],c=P[k],b=P[k+1],da=dist(a,c)||1,db=dist(c,b)||1,r=Math.min(10,da/2,db/2);
+  d+=`L${c.x+(a.x-c.x)/da*r} ${c.y+(a.y-c.y)/da*r}Q${c.x} ${c.y} ${c.x+(b.x-c.x)/db*r} ${c.y+(b.y-c.y)/db*r}`}
+  const l=P[P.length-1];return d+`L${l.x} ${l.y}`}
+function midOf(P){let h=plen(P)/2;for(let k=1;k<P.length;k++){const s=dist(P[k-1],P[k]);if(h<=s){const t=s?h/s:0;return{mx:P[k-1].x+(P[k].x-P[k-1].x)*t,my:P[k-1].y+(P[k].y-P[k-1].y)*t}}h-=s}return{mx:P[0].x,my:P[0].y}}
+function geom(e){const A=item(e.f),B=item(e.t);if(!A||!B)return null;const a=rect(A),b=rect(B);
+  const [sa,sb]=sidesOf(e,a,b),p=sidePt(a,sa,PO.get(e.id+'f')),q=sidePt(b,sb,PO.get(e.id+'t'));
+  if((e.sh||st.lines)==='o'){const P=ortho(e,p,q);return Object.assign({d:roundPath(P),p,q,P,mids:midsOf(P)},midOf(P))}
+  const W=e.pts||[],pts=[p,...W,q],n=pts.length,P=pts.map((x,i)=>({x:x.x,y:x.y,leg:Math.max(0,i-1)}));
+  const tan=i=>{if(i===0)return{x:p.nx,y:p.ny};if(i===n-1)return{x:-q.nx,y:-q.ny};const L=dist(pts[i-1],pts[i+1])||1;return{x:(pts[i+1].x-pts[i-1].x)/L,y:(pts[i+1].y-pts[i-1].y)/L}};
+  let d=`M${p.x} ${p.y}`;for(let i=0;i<n-1;i++){const A=pts[i],B=pts[i+1],o=Math.max(16,Math.min(200,dist(A,B)*.4)),ta=tan(i),tb=tan(i+1);d+=`C${A.x+ta.x*o} ${A.y+ta.y*o} ${B.x-tb.x*o} ${B.y-tb.y*o} ${B.x} ${B.y}`}
+  if(W.length){const m=W[Math.floor((W.length-1)/2)];return{d,p,q,P,mids:[],mx:m.x,my:m.y}}
+  const o=Math.max(16,Math.min(200,dist(p,q)*.4)),c1={x:p.x+p.nx*o,y:p.y+p.ny*o},c2={x:q.x+q.nx*o,y:q.y+q.ny*o};
+  return{d,p,q,P,mids:[],mx:(p.x+3*c1.x+3*c2.x+q.x)/8,my:(p.y+3*c1.y+3*c2.y+q.y)/8}}
+
+/* ---------- отрисовка ---------- */
+function applyView(){ $('#world').style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`;
+  const s=$('#stage').style;let gs=22*view.k;while(gs<18)gs*=2;s.backgroundSize=`${gs}px ${gs}px`;s.backgroundPosition=`${view.x}px ${view.y}px`;$('#pct').textContent=Math.round(view.k*100)+'%';placeInsp()}
+function renderCanvas(){
+  computePorts();GE=new Map();
+  let g='',n='',e='',hd='';const runs=SCENES[sceneOf()].runs,o=one(),sn=o&&item(o)&&!item(o).g?o:null,se=o?edge(o):null;
+  for(const i of sc.items){const s=sel.has(i.id),ed=editing===i.id;
+    if(i.g){g+=`<div class="grp g-${i.gk}${s?' sel':''}" style="left:${i.x}px;top:${i.y}px;width:${i.w}px;height:${i.h}px">
+      <div class="gt" data-gid="${i.id}"${i.n?` title="${esc(i.n)}"`:''}>${ed?`<input class="ren" id="ren" value="${esc(i.t)}" style="width:${Math.max(130,i.t.length*8)}px">`:esc(i.t)}${i.dive?`<button class="dive" data-doc="${i.dive}" title="Открыть детальную схему">внутрь ↘</button>`:''}<button class="more" data-more="${i.id}" title="Свойства и заметка">⋯</button></div>${s&&sel.size===1?`<span class="rs" data-rs="${i.id}"></span>`:''}</div>`}
+    else{const pl=runs.map((r,ri)=>r.seq[0]===i.id?`<button class="play" data-run="${ri}" title="Запустить сценарий">▶ ${esc(r.t)}</button>`:'').join('');
+      n+=`<div class="node k-${i.k||'place'}${inFuture(i)?' planned':''}${s?' sel':''}${se&&(se.f===i.id||se.t===i.id)?' noh':''}" data-id="${i.id}" style="left:${i.x}px;top:${i.y}px;width:${NW}px;height:${NH}px"${i.n?` title="${esc(i.n)}"`:''}>
+        <span class="nic">${icon(i.ic||i.k)}</span><div class="tx">${ed?`<input class="ren" id="ren" value="${esc(i.t)}">`:`<div class="nt">${esc(i.t)}</div>`}${i.s?`<div class="ns">${esc(i.s)}</div>`:''}</div>
+        ${i.dive?`<button class="dive" data-doc="${i.dive}" title="Открыть детальную схему">↘</button>`:''}${i.n?'<span class="ndot"></span>':''}${pl?`<div class="plays">${pl}</div>`:''}<button class="more" data-more="${i.id}" title="Свойства и заметка">⋯</button><span class="handle" data-h="${i.id}"></span></div>`}
+  }
+  for(const ed of sc.edges){const q=geom(ed);if(!q)continue;GE.set(ed.id,q);const A=item(ed.f),B=item(ed.t);
+    const pl=inFuture(A)||inFuture(B),s=sel.has(ed.id),rel=sn&&(ed.f===sn||ed.t===sn),mk=s||rel?'arrS':pl?'arrP':ed.c==='ok'?'arrOk':ed.c==='no'?'arrNo':ed.c==='acc'?'arrS':'arr';
+    e+=`<g class="eg${pl?' planned':''}${ed.c?' c-'+ed.c:''}${s?' sel':''}${rel?' rel':''}${sn&&!rel?' dimd':''}" data-eid="${esc(ed.id)}"><path class="eh" d="${q.d}"/><path class="ev" d="${q.d}" ${ed.und?'':`marker-end="url(#${mk})"`} ${ed.bi?`marker-start="url(#${mk})"`:''}/>${ed.l&&editing!=='e:'+ed.id?`<text x="${q.mx}" y="${q.my+(s?-9:3.5)}">${esc(ed.l)}</text>`:''}</g>`;
+    if(s&&sel.size===1)hd+=`${q.mids.map(m=>`<circle class="wm" data-leg="${m.leg}" cx="${m.x}" cy="${m.y}" r="4"/>`).join('')}${(ed.pts||[]).map((w,i)=>`<circle class="wp" data-wi="${i}" cx="${w.x}" cy="${w.y}" r="5.5"/>`).join('')}<circle class="ep" data-ep="f" cx="${q.p.x}" cy="${q.p.y}" r="5.5"/><circle class="ep" data-ep="t" cx="${q.q.x}" cy="${q.q.y}" r="5.5"/>`;
+    if(s&&sel.size===1&&editing!=='e:'+ed.id)n+=`<button class="more em" data-more="${esc(ed.id)}" title="Свойства и заметка" style="left:${q.mx+9}px;top:${q.my-27}px">⋯</button>`;
+    if(editing==='e:'+ed.id)n+=`<input class="ren elab" id="ren" value="${esc(ed.l)}" placeholder="что происходит" style="left:${q.mx-75}px;top:${q.my-12}px">`}
+  $('#groups').innerHTML=g;$('#nodes').innerHTML=n;$('#edges').innerHTML=e;$('#handles').innerHTML=hd;
+  $('#tmp').setAttribute('d',tmp?`M${tmp.x1} ${tmp.y1}L${tmp.x2} ${tmp.y2}`:'');
+  const r=$('#ren');if(r){r.focus();r.select();
+    r.onkeydown=ev=>{if(ev.key==='Enter')endRename(r.value);else if(ev.key==='Escape')endRename(null);ev.stopPropagation()};
+    r.onblur=()=>{if(editing)endRename(r.value)}}
+  paintFlow();
+  const key=docId+'|'+sceneOf()+'|'+[...sel].join(',')+'|'+st.idx+'|'+st.hist.length+'|'+inspOpen;if(key!==inspKey){inspKey=key;renderInsp()}else placeInsp()
+}
+function renderLegend(){const ks=new Set(),cs=new Set();let fut=false;
+  for(const i of sc.items){if(i.g){if(i.gk==='future')fut=true}else{ks.add(i.k||'place');if(inFuture(i))fut=true}}
+  for(const e of sc.edges)if(e.c)cs.add(e.c);
+  let h='';for(const k of ['actor','ext','place','gate','prod','state'])if(ks.has(k))h+=`<span><i style="${KC[k]?'--c:'+KC[k]:''}${k==='state'?';border-style:dotted':''}"></i>${KN[k]}</span>`;
+  if(fut)h+=`<span><i style="--c:var(--future);border-style:dashed"></i>план</span>`;
+  for(const c of ['ok','no','acc'])if(cs.has(c))h+=`<span><i class="ln" style="--c:var(--${c==='ok'?'prod':c==='no'?'danger':'accent'})"></i>связь: ${CN[c]}</span>`;
+  $('#legend').innerHTML=h}
+function renderInsp(){const p=$('#insp'),id=one();
+  if(!sel.size||editing||(sel.size===1&&!inspOpen)){p.hidden=true;return}
+  const opt=(m,v)=>Object.keys(m).map(k=>`<option value="${k}"${k===(v||'')?' selected':''}>${m[k]}</option>`).join('');let h='';
+  if(!id){const ns=[...sel].filter(x=>item(x)).length;
+    h=`<h3>Выбрано: ${sel.size}</h3><div class="row">${ns?'<button class="btn" data-act="group">Объединить в контур</button>':''}<button class="btn dng" data-act="del">Удалить</button></div>`}
+  else if(item(id)){const i=item(id);
+    h=`<h3>${i.g?'Контур':'Узел'}</h3><label>Название<input id="if-t" data-f="t" value="${esc(i.t)}"></label>`+
+      (i.g?`<label>Что это за граница<select id="if-k" data-f="k">${opt(GN,i.gk)}</select></label>`
+          :`<label>Подпись<input id="if-s" data-f="s" value="${esc(i.s||'')}"></label><label>Что это<select id="if-k" data-f="k">${opt(KN,i.k||'place')}</select></label><label>Иконка<select id="if-ic" data-f="ic">${opt(IN,i.ic)}</select></label>`)+
+      `<label>Заметка — на схеме не видна, агенту уходит<textarea id="if-n" data-f="n" placeholder="Почему так, что учесть">${esc(i.n||'')}</textarea></label>
+      <div class="row">${i.dive?`<button class="btn" data-doc="${i.dive}" data-dive="1">Открыть схему ↘</button>`:''}<button class="btn dng" data-act="del">Удалить</button></div>`}
+  else if(edge(id)){const e=edge(id);
+    h=`<h3>Связь</h3><div class="ns" style="white-space:normal">${esc(nm(e.f))} → ${esc(nm(e.t))}</div>
+      <label>Текст на линии<input id="if-l" data-f="l" value="${esc(e.l)}" placeholder="что происходит"></label>
+      <label>Смысл<select id="if-c" data-f="c">${opt(CN,e.c)}</select></label>
+      <label>Форма линии<select id="if-sh" data-f="sh">${opt(SH,e.sh)}</select></label>
+      <label>Заметка — агенту уходит<textarea id="if-n" data-f="n" placeholder="Почему так, что учесть">${esc(e.n||'')}</textarea></label>
+      <div class="row">${e.pts||e.fo!=null||e.to!=null?'<button class="btn" data-act="unbend">Сбросить форму</button>':''}<button class="btn dng" data-act="del">Удалить</button></div>`}
+  p.innerHTML=h;p.hidden=!h;placeInsp()}
+function placeInsp(){const p=$('#insp');if(p.hidden)return;const S=$('#stage').getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const id of sel){const i=item(id),g=GE.get(id),r=i?rect(i):g?{x:g.mx,y:g.my-14,w:0,h:28}:null;if(!r)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.x+r.w);y1=Math.max(y1,r.y+r.h)}
+  if(x0>x1)return;const W=228,H=p.offsetHeight;let x=x1*view.k+view.x+16,y=y0*view.k+view.y;
+  if(x+W>S.width-8)x=x0*view.k+view.x-W-16;x=Math.max(8,Math.min(S.width-W-8,x));y=Math.max(8,Math.min(S.height-H-8,y));
+  p.style.left=x+'px';p.style.top=y+'px'}
+function sceneLines(s){const L=[];const its=s.items,by=id=>its.find(i=>i.id===id);
+  (function w(p,d){for(const i of its){if(i.p!==p)continue;const ind='  '.repeat(d);
+    if(i.g){L.push(ind+'▢ '+i.t+' ['+GN[i.gk]+']');if(i.n)L.push(ind+'  ✎ '+i.n);w(i.id,d+1)}
+    else{L.push(ind+i.t+(i.s?' · '+i.s:'')+' ['+KN[i.k||'place']+']');if(i.n)L.push(ind+'  ✎ '+i.n)}}})(null,0);
+  L.push('§связи');
+  const fut=i=>{let p=i.p;while(p){const g=by(p);if(!g)break;if(g.gk==='future')return 1;p=g.p}return 0};
+  for(const e of s.edges){const a=by(e.f),b=by(e.t);if(!a||!b)continue;
+    const ar=e.und?'—':e.bi?'↔':(fut(a)||fut(b))?'⇢':'→';L.push('  '+a.t+' '+ar+' '+b.t+(e.l?' : '+e.l:'')+(e.c?' ['+CN[e.c]+']':''));if(e.n)L.push('    ✎ '+e.n)}
+  return L}
+function mdHtml(src){const L=src.split('\n');let h='',i=0,m;
+  const inl=t=>esc(t).replace(/`(.+?)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/~~(.+?)~~/g,'<del>$1</del>')
+    .replace(/(^|[^*])\*([^*\s][^*]*?)\*/g,'$1<em>$2</em>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const task=t=>{const k=t.match(/^\[( |x|X)\]\s+(.*)$/);return k?`<input type="checkbox" disabled${k[1]!==' '?' checked':''}><span${k[1]!==' '?' class="dn"':''}>${inl(k[2])}</span>`:inl(t)};
+  const UL=/^\s*[-*]\s+/,OL=/^\s*\d+[.)]\s+/;
+  while(i<L.length){const l=L[i];
+    if(/^```/.test(l)){const c=[];i++;while(i<L.length&&!/^```/.test(L[i]))c.push(L[i++]);i++;h+=`<pre class="code">${esc(c.join('\n'))}</pre>`;continue}
+    if(!l.trim()){i++;continue}
+    if(m=l.match(/^(#{1,3})\s+(.*)/)){h+=`<h${m[1].length}>${inl(m[2])}</h${m[1].length}>`;i++;continue}
+    if(/^(-{3,}|\*{3,})\s*$/.test(l)){h+='<hr>';i++;continue}
+    if(/^>/.test(l)){const c=[];while(i<L.length&&/^>/.test(L[i]))c.push(L[i++].replace(/^> ?/,''));h+=`<p class="note">${inl(c.join(' '))}</p>`;continue}
+    if(UL.test(l)){h+='<ul>';while(i<L.length&&UL.test(L[i]))h+=`<li>${task(L[i++].replace(UL,''))}</li>`;h+='</ul>';continue}
+    if(OL.test(l)){h+='<ol>';while(i<L.length&&OL.test(L[i]))h+=`<li>${task(L[i++].replace(OL,''))}</li>`;h+='</ol>';continue}
+    const c=[l];i++;while(i<L.length&&L[i].trim()&&!/^(#{1,3}\s|>|```)/.test(L[i])&&!UL.test(L[i])&&!OL.test(L[i]))c.push(L[i++]);h+=`<p>${inl(c.join(' '))}</p>`}
+  return h}
+function renderDoc(){const d=DOCS.find(x=>x.id===docId);
+  const td=mdDiff(d);
+  let h=(diffOpen&&(td.add.length||td.del.length)?`<div class="blk dif"><div class="row"><span>Что изменилось в тексте</span><button class="btn" data-act="revert">Вернуть как было</button></div><pre>${td.del.map(l=>`<span class="del">− ${esc(l)}</span>`).concat(td.add.map(l=>`<span class="add">+ ${esc(l)}</span>`)).join('\n')}</pre></div>`:'')+(mdMode?`<div class="mdbar"><button class="btn" data-md="# " title="Заголовок">H</button><button class="btn" data-md="**" title="Жирный"><b>B</b></button><button class="btn" data-md="- " title="Список">•</button><button class="btn" data-md="1. " title="Нумерованный список">1.</button><button class="btn" data-md="- [ ] " title="Задача с галочкой">☐</button><button class="btn" data-md="~~" title="Зачёркнутый"><s>S</s></button><button class="btn" data-md="> " title="Заметка">❝</button></div><div class="mdwrap"><div class="gut" id="gut"></div><textarea id="mdsrc" class="mdsrc" spellcheck="false" aria-label="Исходник документа">${esc(d.md)}</textarea><div class="mir" id="mir"></div></div>`:`<div class="prose">${mdHtml(d.md)}</div>`);
+  d.scenes.forEach((sid,j)=>{if(j!==d.cur){h+=`<div class="blk"><button class="blk-h" data-sw="${j}"><span>▸</span><span><b>${esc(SCENES[sid].title)}</b></span><span class="chg" style="color:var(--mute)">показать на канвасе</span></button></div>`;return}
+    const cur=sceneLines(sc),base=st.base,bs=new Set(base),cs=new Set(cur),gone=base.filter(l=>!cs.has(l)),added=cur.filter(l=>!bs.has(l)).length;
+    const row=(l,c)=>l==='§связи'?`<span class="sec">связи:</span>`:`<span class="${c}">${esc(l)}</span>`;
+    let body=cur.map(l=>row(l,bs.has(l)?'':'add')).join('\n');
+    if(gone.length)body+='\n<span class="sec">убрано:</span>\n'+gone.map(l=>row(l,'del')).join('\n');
+    const nn=sc.items.filter(i=>!i.g).length,ng=sc.items.length-nn,ch=added+gone.length;
+    h+=`<div class="blk"><button class="blk-h" id="blkh"><span>${blkOpen?'▾':'▸'}</span><span><b>${esc(SCENES[sid].title)}</b> · узлов ${nn}, контуров ${ng}, связей ${sc.edges.length}</span>${ch?`<span class="chg">изменено строк: ${ch}</span>`:''}</button>${blkOpen?`<pre>${body}</pre>`:''}</div>`});
+  $('#doc').innerHTML=h;$('#mv').classList.toggle('on',!mdMode);$('#mm').classList.toggle('on',mdMode);
+  const ta=$('#mdsrc');if(ta){const fitH=()=>{const m=$('#mir');m.style.width=Math.max(40,ta.clientWidth-24)+'px';m.innerHTML=ta.value.split('\n').map(l=>`<div>${esc(l)||'&#8203;'}</div>`).join('');
+      $('#gut').innerHTML=[...m.children].map((c,i)=>`<div style="height:${c.offsetHeight}px">${i+1}</div>`).join('');ta.style.height='auto';ta.style.height=ta.scrollHeight+2+'px'};fitH();
+    if(window.ResizeObserver){let w0=ta.clientWidth;new ResizeObserver(()=>{if(ta.isConnected&&ta.clientWidth!==w0){w0=ta.clientWidth;fitH()}}).observe(ta)}ta.oninput=()=>{d.md=ta.value;fitH();renderTree();docChip(d);if(d.scene)renderLog();if(diffOpen){const c=ta.selectionStart;renderDoc();const t2=$('#mdsrc');if(t2){t2.focus();t2.setSelectionRange(c,c)}}}}
+  docChip(d)}
+function renderTree(){let h='',dir='';for(const d of DOCS){if(d.dir!==dir){dir=d.dir;h+=`<div class="fold">${esc(dir)}</div>`}
+  h+=`<button class="file${d.id===docId?' on':''}" data-doc="${d.id}"><span class="nm">${esc(d.name)}</span>${d.md!==d.md0?'<span class="mod" title="Текст изменён"></span>':''}${d.scene?'<span class="has">схема</span>':''}</button>`}
+  $('#tree').innerHTML=h;const d=DOCS.find(x=>x.id===docId);$('#crumb').textContent=d.dir+d.name}
+function warnings(){const W=[];
+  for(const n of sc.items){if(n.g)continue;const any=sc.edges.some(e=>e.f===n.id||e.t===n.id);
+    if(!any){W.push(`«${n.t}» ни с чем не связан`);continue}
+    if(n.k==='gate'){if(!sc.edges.some(e=>e.f===n.id))W.push(`У шлюза «${n.t}» нет выхода: поток здесь остановится`);
+      if(!sc.edges.some(e=>e.t===n.id))W.push(`В шлюз «${n.t}» ничего не приходит`)}}
+  for(const e of sc.edges){const a=item(e.f),b=item(e.t);if(!a||!b)continue;
+    if(inKind(b,'prod')&&!inKind(a,'prod')&&a.k!=='gate'&&a.p)W.push(`Путь в prod в обход шлюза: «${a.t}» → «${b.t}»`)}
+  return W}
+function mdDiff(d){const L=t=>t.split('\n').map(x=>x.trim()).filter(Boolean),a=L(d.md0),b=L(d.md),sa=new Set(a),sb=new Set(b);
+  return{add:b.filter(x=>!sa.has(x)),del:a.filter(x=>!sb.has(x))}}
+function netOps(){const B=JSON.parse(st.baseSnap||st.hist[0].snap),C=sc,ops=[],bi=id=>B.items.find(i=>i.id===id),ci=id=>C.items.find(i=>i.id===id);
+  const map=new Map(),used=new Set();
+  for(const c of C.items)if(bi(c.id)){map.set(c.id,c.id);used.add(c.id)}
+  for(const c of C.items){if(map.has(c.id))continue;const b=B.items.find(b=>!used.has(b.id)&&!ci(b.id)&&b.t===c.t&&!!b.g===!!c.g);if(b){map.set(c.id,b.id);used.add(b.id)}}
+  const inv=new Map([...map].map(([c,b])=>[b,c])),bn=id=>{const c=inv.get(id);return c?ci(c).t:(bi(id)||{t:'?'}).t};
+  const bFut=i=>{if(i.g&&i.gk==='future')return true;let p=i.p;while(p){const g=bi(p);if(!g)break;if(g.gk==='future')return true;p=g.p}return false};
+  for(const c of C.items){const b=bi(map.get(c.id)),pn=c.p?nm(c.p):null;
+    if(!b){ops.push(op(`<b>add</b>    ${c.g?'контур':'узел'} ${qt(c.t)}${pn?' в '+qt(pn):''}`,c.g?`появилась новая граница «${c.t}»`:`появился новый элемент «${c.t}»${pn?' внутри «'+pn+'»':''}`));continue}
+    if(b.t!==c.t)ops.push(op(`<b>rename</b> ${qt(b.t)} → ${qt(c.t)}`,`«${b.t}» теперь называется «${c.t}»`));
+    if((c.p?map.get(c.p)||c.p:null)!==b.p){const was=b.p?bn(b.p):null,wf=bFut(b),nf=inFuture(c);
+      let it=pn?`«${c.t}» теперь относится к «${pn}»`:`«${c.t}» вынесен из «${was}», теперь ни в одном контуре`;
+      if(wf&&!nf)it+='; это больше не план — включаем в работу';if(!wf&&nf)it+='; откладываем в план';
+      ops.push(op(`<b>move</b>   ${qt(c.t)} → ${pn?qt(pn):'вне контуров'} (было: ${was?qt(was):'вне контуров'})`,it))}
+    const key=c.g?'gk':'k',M=c.g?GN:KN,o=b[key]||'place',v=c[key]||'place';
+    if(o!==v)ops.push(op(`<b>type</b>   ${qt(c.t)}: ${M[o]} → ${M[v]}`,c.g?`граница «${c.t}» теперь «${M[v]}»`:`«${c.t}» теперь ${M[v]}`));
+    if(!c.g&&(b.s||'')!==(c.s||''))ops.push(op(`<b>edit</b>   подпись ${qt(c.t)}: ${c.s?qt(c.s):'убрана'}`,c.s?`уточнение к «${c.t}»: ${c.s}`:`у «${c.t}» убрано уточнение`));
+    if((b.n||'')!==(c.n||''))ops.push(op(`<b>note</b>   ${qt(c.t)}: ${c.n?esc(c.n):'заметка убрана'}`,c.n?`пояснение к «${c.t}»: ${c.n}`:`пояснение к «${c.t}» снято`))}
+  for(const b of B.items)if(!used.has(b.id))ops.push(op(`<b>remove</b> ${b.g?'контур':'узел'} ${qt(b.t)}`,b.g?`границы «${b.t}» больше нет`:`«${b.t}» убираем из системы вместе с его связями`));
+  const BE=new Map(B.edges.map(e=>[e.f+'>'+e.t,e])),seen=new Set();
+  for(const e of C.edges){const k=(map.get(e.f)||e.f)+'>'+(map.get(e.t)||e.t),b=BE.get(k),nmE=`${qt(nm(e.f))} → ${qt(nm(e.t))}`;
+    if(!b){ops.push(op(`<b>add</b>    связь ${nmE}${e.l?': '+qt(e.l):''}`,`«${nm(e.f)}» теперь ходит в «${nm(e.t)}»${e.l?': '+e.l:''}`));continue}
+    seen.add(k);
+    if(b.l!==e.l)ops.push(op(`<b>label</b>  ${nmE}: ${e.l?qt(e.l):'без текста'}${b.l?' (было: '+qt(b.l)+')':''}`,e.l?`между «${nm(e.f)}» и «${nm(e.t)}» происходит: ${e.l}`:'у связи убрано описание'));
+    if((b.c||'')!==(e.c||''))ops.push(op(`<b>type</b>   связь ${nmE}: ${CN[b.c||'']} → ${CN[e.c||'']}`,`связь «${nm(e.f)}» → «${nm(e.t)}» теперь означает: ${CN[e.c||'']}`));
+    if((b.n||'')!==(e.n||''))ops.push(op(`<b>note</b>   связь ${nmE}: ${e.n?esc(e.n):'заметка убрана'}`,e.n?`пояснение к связи: ${e.n}`:'пояснение к связи снято'))}
+  for(const [k,b] of BE)if(!seen.has(k)&&used.has(b.f)&&used.has(b.t))ops.push(op(`<b>remove</b> связь ${qt(bn(b.f))} → ${qt(bn(b.t))}`,`«${bn(b.f)}» больше не ходит в «${bn(b.t)}»`));
+  return ops}
+function renderLog(){const d=DOCS.find(x=>x.id===docId),net=netOps(),td=mdDiff(d),tn=td.add.length+td.del.length;
+  let h=net.length?net.map(x=>`<div class="op2">${x.l}<i>агент поймёт: ${esc(x.i)}</i></div>`).join(''):'<div class="ok">По смыслу схема такая же, как в последнем коммите. Перестановки, изгибы линий и отменённые действия не считаются.</div>';
+  if(tn)h+='<div class="lh2">Текст документа</div>'+td.del.map(l=>`<div class="tl del">− ${esc(l)}</div>`).join('')+td.add.map(l=>`<div class="tl add">+ ${esc(l)}</div>`).join('');
+  $('#net').innerHTML=h;
+  let hh=`<button class="op lay${st.idx===0?' cur':''}" data-i="0">· как при открытии</button>`;
+  st.hist.forEach((o,i)=>{if(!i)return;const c=`${i===st.idx?' cur':''}${i>st.idx?' undone':''}`;
+    hh+=o.ops.length?`<button class="op${c}" data-i="${i}">${o.ops.map(x=>x.l).join('<br>')}</button>`:`<button class="op lay${c}" data-i="${i}">· ${o.lay}</button>`});
+  $('#ops').innerHTML=hh;
+  const W=warnings();
+  $('#warns').innerHTML=W.length?W.map(w=>`<div class="warn">${esc(w)}</div>`).join(''):'<div class="ok">Замечаний нет: у каждого шлюза есть вход и выход, в prod ведёт только шлюз.</div>';
+  $('#strip').innerHTML=`<span>Правок с последнего коммита: <b>${net.length}</b></span><span class="${W.length?'w':''}">Схема замечает: <b>${W.length}</b></span><span class="sp"></span><span>${logOpen?'свернуть ▾':'подробнее ▴'}</span>`;$('#log').hidden=!logOpen;
+  $('#undo').disabled=st.idx===0;$('#redo').disabled=st.idx>=st.hist.length-1;$('#reset').disabled=st.idx===0;}
+function renderAll(){renderCanvas();renderLegend();renderDoc();renderLog()}
+
+/* ---------- история ---------- */
+const op=(l,i)=>({l,i});
+function commitOps(ops,lay){if(!ops.length&&!lay){renderAll();return}
+  st.hist.length=st.idx+1;st.hist.push({snap:JSON.stringify(sc),ops,lay});st.idx++;if(flow)flow.stuck=false;renderAll()}
+function jump(i){if(i<0||i>=st.hist.length)return;st.idx=i;st.cur=sc=JSON.parse(st.hist[i].snap);sel.clear();editing=null;pending=null;if(flow)flow.stuck=false;renderAll()}
+
+/* ---------- документы ---------- */
+function openDoc(id,push){const d=DOCS.find(x=>x.id===id);if(!d)return;if(push)backStack.push(docId);else if(push===false)backStack=[];
+  if(st&&sceneOf())st.view={...view};flow=null;toast('');docId=id;sel.clear();editing=null;pending=null;
+  $('#cols').classList.toggle('noscene',!d.scene);
+  if(d.scene){st=ST[d.scene];sc=st.cur;if(!st.base)st.base=sceneLines(JSON.parse(st.hist[0].snap));
+    $('#scn').innerHTML=SCENES[d.scene].runs.map((r,i)=>`<option value="${i}">${esc(r.t)}</option>`).join('');
+    $('#back').hidden=!backStack.length;const many=d.scenes.length>1;$('#stitle').hidden=many;$('#stsel').hidden=!many;$('#stitle').textContent=SCENES[d.scene].title;
+    $('#stsel').innerHTML=d.scenes.map((x,i)=>`<option value="${i}"${i===d.cur?' selected':''}>${esc(SCENES[x].title)}</option>`).join('');renderTree();renderAll();
+    if(st.view){Object.assign(view,st.view);applyView()}else requestAnimationFrame(fit)}
+  else{renderTree();renderDoc()}}
+function switchScene(j){const d=DOCS.find(x=>x.id===docId);if(j===d.cur)return;if(st)st.view={...view};st=null;d.cur=j;blkOpen=false;openDoc(docId)}
+function fit(){const S=$('#stage').getBoundingClientRect();if(!S.width)return;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(const i of sc.items){const r=rect(i);x0=Math.min(x0,r.x);y0=Math.min(y0,r.y-26);x1=Math.max(x1,r.x+r.w);y1=Math.max(y1,r.y+r.h)}
+  if(x0>x1){x0=0;y0=0;x1=600;y1=400}
+  const L=16,T=64,R=16,B=54,k=Math.min((S.width-L-R)/(x1-x0),(S.height-T-B)/(y1-y0),1.4);
+  view.k=k;view.x=L+(S.width-L-R-(x1-x0)*k)/2-x0*k;view.y=T+(S.height-T-B-(y1-y0)*k)/2-y0*k;applyView()}
+function zoomBy(f,px,py){const S=$('#stage').getBoundingClientRect();px=px==null?S.width/2:px;py=py==null?S.height/2:py;
+  const k=Math.max(.2,Math.min(2.4,view.k*f));view.x=px-(px-view.x)*k/view.k;view.y=py-(py-view.y)*k/view.k;view.k=k;applyView()}
+
+/* ---------- правки ---------- */
+function moveOp(i,np){const was=i.p?nm(i.p):null,wasF=inFuture(i);i.p=np;const nowF=inFuture(i),to=np?nm(np):null;
+  let it=to?`«${i.t}» теперь относится к «${to}»`:`«${i.t}» вынесен из «${was}», теперь ни в одном контуре`;
+  if(wasF&&!nowF)it+='; это больше не план — включаем в работу';if(!wasF&&nowF)it+='; откладываем в план';
+  return op(`<b>move</b>   ${qt(i.t)} → ${to?qt(to):'вне контуров'} (было: ${was?qt(was):'вне контуров'})`,it)}
+function reparent(list){const ops=[];for(const i of list){const r=rect(i),skip=new Set([i.id]);if(i.g)desc(i.id).forEach(d=>skip.add(d.id));
+  const np=groupAt(r.x+r.w/2,r.y+r.h/2,skip);if(np!==i.p)ops.push(moveOp(i,np))}return ops}
+function endRename(v){const id=editing;editing=null;if(!id)return;
+  if(id.startsWith('e:')){const e=edge(id.slice(2));if(e&&v!=null&&v.trim()!==e.l){const o=e.l;e.l=v.trim();commitOps([labelOp(e,o)])}else renderAll();return}
+  const i=item(id);if(!i){renderAll();return}
+  const old=i.t;v=v==null?old:v.trim()||old;i.t=v;
+  if(pending&&pending.id===id){const pd=pending;pending=null;const g=i.p?nm(i.p):null;
+    if(pd.kind==='group')commitOps([op(`<b>add</b>    контур ${qt(v)}${pd.members.length?' вокруг: '+pd.members.map(esc).join(', '):''}`,pd.members.length?`${pd.members.join(', ')} объединены границей «${v}»`:`появилась новая граница «${v}», пока пустая`)]);
+    else commitOps([op(`<b>add</b>    узел ${qt(v)}${g?' в '+qt(g):''}`,`появился новый элемент «${v}»${g?' внутри «'+g+'»':''}; связей пока нет`)])}
+  else if(v!==old)commitOps([op(`<b>rename</b> ${qt(old)} → ${qt(v)}`,`«${old}» теперь называется «${v}»`)]);
+  else renderAll()}
+const labelOp=(e,o)=>op(`<b>label</b>  ${qt(nm(e.f))} → ${qt(nm(e.t))}: ${e.l?qt(e.l):'без текста'}${o?' (было: '+qt(o)+')':''}`,e.l?`между «${nm(e.f)}» и «${nm(e.t)}» происходит: ${e.l}`:`у связи «${nm(e.f)}» → «${nm(e.t)}» убрано описание`);
+function addNode(wx,wy){const id='n'+(++seqN)+Date.now().toString(36);const p=groupAt(wx,wy,new Set());
+  sc.items.push({id,t:'Новый узел',s:'',k:'place',p,x:Math.round(wx-NW/2),y:Math.round(wy-NH/2)});
+  pending={id,kind:'node'};editing=id;sel=new Set([id]);renderCanvas()}
+function addGroup(){const roots=[...sel].map(item).filter(i=>i&&!(i.p&&sel.has(i.p)));const id='g'+(++seqN)+Date.now().toString(36);let g;
+  if(roots.length){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const i of roots){const r=rect(i);x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.x+r.w);y1=Math.max(y1,r.y+r.h)}
+    const ps=new Set(roots.map(i=>i.p));g={id,t:'Новый контур',gk:'area',g:1,p:ps.size===1?[...ps][0]:null,x:x0-22,y:y0-34,w:x1-x0+44,h:y1-y0+56};
+    for(const i of roots)i.p=id}
+  else{const S=$('#stage').getBoundingClientRect(),cx=(S.width/2-view.x)/view.k,cy=(S.height/2-view.y)/view.k;
+    g={id,t:'Новый контур',gk:'area',g:1,p:null,x:Math.round(cx-170),y:Math.round(cy-100),w:340,h:200};g.p=groupAt(cx,cy,new Set())}
+  sc.items.push(g);pending={id,kind:'group',members:roots.map(i=>i.t)};editing=id;sel=new Set([id]);renderCanvas()}
+function del(){if(!sel.size)return;const ops=[],ids=[...sel];
+  for(const id of ids){const e=edge(id);if(!e)continue;sc.edges=sc.edges.filter(x=>x!==e);
+    ops.push(op(`<b>remove</b> связь ${qt(nm(e.f))} → ${qt(nm(e.t))}`,`«${nm(e.f)}» больше не ходит в «${nm(e.t)}»`))}
+  for(const id of ids){const i=item(id);if(!i)continue;
+    if(i.g){for(const c of sc.items)if(c.p===i.id)c.p=i.p;sc.items=sc.items.filter(x=>x!==i);
+      ops.push(op(`<b>remove</b> контур ${qt(i.t)}`,`границы «${i.t}» больше нет, содержимое остаётся`))}
+    else{const n=sc.edges.filter(x=>x.f===i.id||x.t===i.id).length;sc.edges=sc.edges.filter(x=>x.f!==i.id&&x.t!==i.id);sc.items=sc.items.filter(x=>x!==i);
+      ops.push(op(`<b>remove</b> узел ${qt(i.t)}`,`«${i.t}» убираем из системы${n?' вместе с его связями: '+n:''}`))}}
+  sel.clear();commitOps(ops)}
+function addEdge(f,t){if(f===t||sc.edges.some(e=>e.f===f&&e.t===t))return renderCanvas();
+  const id=f+'>'+t+'#'+(++seqN);sc.edges.push({id,f,t,l:''});sel=new Set([id]);
+  commitOps([op(`<b>add</b>    связь ${qt(nm(f))} → ${qt(nm(t))}`,`«${nm(f)}» теперь ходит в «${nm(t)}»`)])}
+$('#insp').addEventListener('change',ev=>{const f=ev.target.dataset.f,id=one();if(!f||!id)return;const v=ev.target.value.trim(),i=item(id),e=edge(id);
+  if(i){if(f==='t'){if(v&&v!==i.t){const o=i.t;i.t=v;commitOps([op(`<b>rename</b> ${qt(o)} → ${qt(v)}`,`«${o}» теперь называется «${v}»`)])}}
+    else if(f==='s'){if(v!==(i.s||'')){i.s=v;commitOps([op(`<b>edit</b>   подпись ${qt(i.t)}: ${v?qt(v):'убрана'}`,v?`уточнение к «${i.t}»: ${v}`:`у «${i.t}» убрано уточнение`)])}}
+    else if(f==='k'){const key=i.g?'gk':'k',M=i.g?GN:KN,o=i[key]||'place';if(v!==o){i[key]=v;
+      commitOps([op(`<b>type</b>   ${qt(i.t)}: ${M[o]} → ${M[v]}`,i.g?`граница «${i.t}» теперь «${M[v]}»${v==='future'?': всё внутри становится планом':''}`:`«${i.t}» теперь ${M[v]}`)])}}
+    else if(f==='ic'){if(v!==(i.ic||'')){i.ic=v;commitOps([],`сменил иконку ${qt(i.t)}`)}}
+    else if(f==='n'){if(v!==(i.n||'')){i.n=v;commitOps([op(`<b>note</b>   ${qt(i.t)}: ${v?esc(v):'заметка убрана'}`,v?`пояснение к «${i.t}»: ${v}`:`пояснение к «${i.t}» снято`)])}}}
+  else if(e){if(f==='l'){if(v!==e.l){const o=e.l;e.l=v;commitOps([labelOp(e,o)])}}
+    else if(f==='sh'){if(v!==(e.sh||'')){e.sh=v;commitOps([],`сменил форму линии ${qt(nm(e.f))} → ${qt(nm(e.t))}`)}}
+    else if(f==='c'){if(v!==(e.c||'')){const o=e.c||'';e.c=v;commitOps([op(`<b>type</b>   связь ${qt(nm(e.f))} → ${qt(nm(e.t))}: ${CN[o]} → ${CN[v]}`,`связь «${nm(e.f)}» → «${nm(e.t)}» теперь означает: ${CN[v]}`)])}}
+    else if(f==='n'){if(v!==(e.n||'')){e.n=v;commitOps([op(`<b>note</b>   связь ${qt(nm(e.f))} → ${qt(nm(e.t))}: ${v?esc(v):'заметка убрана'}`,v?`пояснение к связи: ${v}`:'пояснение к связи снято')])}}}});
+
+/* ---------- указатель ---------- */
+const stage=$('#stage');
+const toWorld=ev=>{const r=stage.getBoundingClientRect();return{x:(ev.clientX-r.left-view.x)/view.k,y:(ev.clientY-r.top-view.y)/view.k}};
+let drag=null,last={t:0,x:0,y:0};
+stage.addEventListener('contextmenu',ev=>ev.preventDefault());
+stage.addEventListener('pointerdown',ev=>{
+  if(ev.target.closest('.fl,.help,.pop,.insp,.dive,.play,.cap,.more')||ev.target.id==='ren')return;
+  inspOpen=false;
+  if(editing){const r=$('#ren');if(r)endRename(r.value)}
+  const now=performance.now(),dbl=ev.button===0&&now-last.t<380&&Math.hypot(ev.clientX-last.x,ev.clientY-last.y)<8;last={t:dbl?0:now,x:ev.clientX,y:ev.clientY};
+  const w=toWorld(ev),h=ev.target.closest('.handle'),rs=ev.target.closest('.rs'),n=ev.target.closest('.node'),gt=ev.target.closest('.gt'),eg=ev.target.closest('.eg');
+  ev.preventDefault();
+  const se=one()?edge(one()):null,wp=ev.target.closest('.wp'),wm=ev.target.closest('.wm');
+  if(se&&wp&&ev.button===0){const i=+wp.dataset.wi;
+    if(dbl){se.pts.splice(i,1);if(!se.pts.length)delete se.pts;commitOps([],`убрал точку изгиба ${qt(nm(se.f))} → ${qt(nm(se.t))}`);return}
+    drag={type:'wp',e:se,i,sx:w.x,sy:w.y,moved:0};return}
+  if(se&&wm&&ev.button===0){const i=+wm.dataset.leg;se.pts=se.pts||[];se.pts.splice(i,0,{x:Math.round(w.x),y:Math.round(w.y)});drag={type:'wp',e:se,i,sx:w.x,sy:w.y,moved:4};renderCanvas();return}
+  if(ev.button===1||ev.button===2||(spaceDown&&ev.button===0)||(ev.pointerType==='touch'&&!h&&!rs&&!n&&!gt&&!eg)){drag={type:'pan',cx:ev.clientX,cy:ev.clientY,vx:view.x,vy:view.y};stage.classList.add('pan');return}
+  if(dbl){if(n||gt){const id=n?n.dataset.id:gt.dataset.gid;sel=new Set([id]);editing=id;renderCanvas()}
+    else if(eg){sel=new Set([eg.dataset.eid]);editing='e:'+eg.dataset.eid;renderCanvas()}
+    else addNode(w.x,w.y);return}
+  const ep=ev.target.closest('.ep');
+  if(ep&&one()&&edge(one())){drag={type:'port',e:edge(one()),end:ep.dataset.ep,sx:w.x,sy:w.y,moved:0};return}
+  if(h){const i=item(h.dataset.h),p=sidePt(rect(i),'r');drag={type:'link',from:i.id};tmp={x1:p.x,y1:p.y,x2:w.x,y2:w.y}}
+  else if(rs){const g=item(rs.dataset.rs);drag={type:'resize',g,w0:g.w,h0:g.h,sx:w.x,sy:w.y,moved:0}}
+  else if(n||gt){const id=n?n.dataset.id:gt.dataset.gid;
+    if(ev.shiftKey){sel.has(id)?sel.delete(id):sel.add(id);renderCanvas();return}
+    if(!sel.has(id))sel=new Set([id]);
+    const roots=[...sel].map(item).filter(Boolean),mv=new Map();for(const i of roots){mv.set(i.id,i);if(i.g)desc(i.id).forEach(d=>mv.set(d.id,d))}
+    drag={type:'move',id,roots,sx:w.x,sy:w.y,mv:[...mv.values()].map(m=>({m,x:m.x,y:m.y})),moved:0};renderCanvas()}
+  else if(eg){const id=eg.dataset.eid;if(ev.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else sel=new Set([id]);
+    drag={type:'bend',e:edge(id),moved:0,sx:w.x,sy:w.y,leg:nearestLeg(id,w)};renderCanvas()}
+  else{const r=stage.getBoundingClientRect();drag={type:'marq',x0:ev.clientX-r.left,y0:ev.clientY-r.top,add:ev.shiftKey,moved:0}}});
+window.addEventListener('pointermove',ev=>{if(!drag)return;
+  if(drag.type==='pan'){view.x=drag.vx+ev.clientX-drag.cx;view.y=drag.vy+ev.clientY-drag.cy;applyView();return}
+  const w=toWorld(ev);
+  if(drag.type==='marq'){const r=stage.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top,m=$('#marq');drag.moved=Math.hypot(x-drag.x0,y-drag.y0);
+    if(drag.moved>4){m.hidden=false;m.style.left=Math.min(x,drag.x0)+'px';m.style.top=Math.min(y,drag.y0)+'px';m.style.width=Math.abs(x-drag.x0)+'px';m.style.height=Math.abs(y-drag.y0)+'px';drag.x1=x;drag.y1=y}return}
+  if(drag.type==='link'){tmp.x2=w.x;tmp.y2=w.y;$('#tmp').setAttribute('d',`M${tmp.x1} ${tmp.y1}L${tmp.x2} ${tmp.y2}`);return}
+  const dx=w.x-drag.sx,dy=w.y-drag.sy;drag.moved=Math.max(drag.moved,Math.hypot(dx,dy));if(drag.moved<=3)return;
+  if(drag.type==='port'){const e=drag.e,f=drag.end==='f',r=rect(item(f?e.f:e.t)),cx=Math.max(r.x,Math.min(r.x+r.w,w.x)),cy=Math.max(r.y,Math.min(r.y+r.h,w.y)),ox=Math.abs(w.x-cx),oy=Math.abs(w.y-cy);let s;
+    if(!ox&&!oy){const ds={l:w.x-r.x,r:r.x+r.w-w.x,t:w.y-r.y,b:r.y+r.h-w.y};s=Object.keys(ds).sort((a,b)=>ds[a]-ds[b])[0]}else if(ox>=oy)s=w.x<r.x?'l':'r';else s=w.y<r.y?'t':'b';
+    let o=(s==='l'||s==='r')?(w.y-r.y)/r.h:(w.x-r.x)/r.w;o=Math.max(.1,Math.min(.9,o));for(const m of [.25,.5,.75])if(Math.abs(o-m)<.07)o=m;
+    e[f?'fa':'ta']=s;e[f?'fo':'to']=+o.toFixed(2)}
+  else if(drag.type==='bend'||drag.type==='wp'){const e=drag.e;
+    if(drag.type==='bend'){e.pts=e.pts||[];e.pts.splice(drag.leg,0,{x:0,y:0});drag.type='wp';drag.i=drag.leg}
+    let x=Math.round(w.x),y=Math.round(w.y);const g=GE.get(e.id),P=g?g.P:[],T=7/view.k,nb=[e.pts[drag.i-1]||P[1],e.pts[drag.i+1]||P[P.length-2]];
+    for(const o of nb){if(!o)continue;if(Math.abs(o.x-x)<T)x=Math.round(o.x);if(Math.abs(o.y-y)<T)y=Math.round(o.y)}
+    e.pts[drag.i]={x,y}}
+  else if(drag.type==='resize'){drag.g.w=Math.max(150,Math.round(drag.w0+dx));drag.g.h=Math.max(90,Math.round(drag.h0+dy))}
+  else for(const o of drag.mv){o.m.x=Math.round(o.x+dx);o.m.y=Math.round(o.y+dy)}
+  renderCanvas()});
+window.addEventListener('pointerup',ev=>{if(!drag)return;const d=drag;drag=null;stage.classList.remove('pan');
+  if(d.type==='link'){tmp=null;const el=document.elementFromPoint(ev.clientX,ev.clientY),n=el&&el.closest('.node');if(n)addEdge(d.from,n.dataset.id);else renderCanvas()}
+  else if(d.type==='marq'){$('#marq').hidden=true;
+    if(d.moved>4){const a={x:(Math.min(d.x0,d.x1)-view.x)/view.k,y:(Math.min(d.y0,d.y1)-view.y)/view.k},b={x:(Math.max(d.x0,d.x1)-view.x)/view.k,y:(Math.max(d.y0,d.y1)-view.y)/view.k};
+      if(!d.add)sel.clear();for(const i of sc.items){const r=rect(i);
+        if(i.g?(r.x>=a.x&&r.y>=a.y&&r.x+r.w<=b.x&&r.y+r.h<=b.y):(r.x<b.x&&r.x+r.w>a.x&&r.y<b.y&&r.y+r.h>a.y))sel.add(i.id)}}
+    else if(!d.add){sel.clear();if(flow){flow=null;hideTok()}}
+    renderCanvas()}
+  else if(d.type==='port'){if(d.moved>3)commitOps([],`перецепил линию ${qt(nm(d.e.f))} → ${qt(nm(d.e.t))}`)}
+  else if(d.type==='bend'||d.type==='wp'){if(d.moved>3)commitOps([],`изменил путь линии ${qt(nm(d.e.f))} → ${qt(nm(d.e.t))}`)}
+  else if(d.type==='resize'){if(d.moved>3){const ops=reparent(sc.items.filter(i=>i!==d.g));commitOps(ops,`изменил размер контура ${qt(d.g.t)}`)}}
+  else if(d.type==='move'){if(d.moved>3){const ops=reparent(d.roots.filter(i=>!(i.p&&sel.has(i.p))));commitOps(ops,d.roots.length>1?`подвинул ${d.roots.length} объекта`:`подвинул ${qt(d.roots[0].t)}`)}}});
+stage.addEventListener('wheel',ev=>{ev.preventDefault();const r=stage.getBoundingClientRect();
+  const u=ev.deltaMode===1?33:ev.deltaMode===2?400:1,dx=ev.deltaX*u,dy=ev.deltaY*u;
+  if(ev.ctrlKey||ev.metaKey){const notch=Math.abs(dy)>=40;zoomBy(Math.exp(notch?-Math.sign(dy)*.08:-dy*.01),ev.clientX-r.left,ev.clientY-r.top)}
+  else if(ev.shiftKey&&!dx){view.x-=dy;applyView()}
+  else{view.x-=dx;view.y-=dy;applyView()}},{passive:false});
+document.addEventListener('keydown',ev=>{const t=ev.target;if(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'||t.isContentEditable)return;
+  if(ev.key===' '){spaceDown=true;stage.classList.add('space');ev.preventDefault()}
+  else if(ev.key==='Delete'||ev.key==='Backspace'){if(sel.size&&st){ev.preventDefault();del()}}
+  else if(ev.key==='Escape'){inspOpen=false;sel.clear();flow=null;hideTok();$('#pop').hidden=true;if(st&&sceneOf())renderCanvas()}
+  else if((ev.metaKey||ev.ctrlKey)&&ev.key.toLowerCase()==='z'&&st){ev.preventDefault();jump(st.idx+(ev.shiftKey?1:-1))}});
+document.addEventListener('keyup',ev=>{if(ev.key===' '){spaceDown=false;stage.classList.remove('space')}});
+document.addEventListener('click',ev=>{const d=ev.target.closest('[data-doc]');
+  if(d){openDoc(d.dataset.doc,d.classList.contains('dive')||d.dataset.dive?true:false);return}
+  const o=ev.target.closest('.op');if(o){jump(+o.dataset.i);return}
+  const mo=ev.target.closest('.more');if(mo){sel=new Set([mo.dataset.more]);inspOpen=true;renderCanvas();return}
+  const sw=ev.target.closest('[data-sw]');if(sw){switchScene(+sw.dataset.sw);return}
+  const pl=ev.target.closest('.play');if(pl){$('#scn').value=pl.dataset.run;flow=null;play();return}
+  const act=ev.target.closest('[data-act]');if(act){const a=act.dataset.act;
+    if(a==='revert'){const d=DOCS.find(x=>x.id===docId);d.md=d.md0;diffOpen=false;renderDoc();renderTree();if(d.scene)renderLog();return}
+    if(a==='del')del();else if(a==='group')addGroup();
+    else if(a==='unbend'){const e=edge(one());if(e){delete e.pts;delete e.fo;delete e.to;commitOps([],`сбросил форму линии ${qt(nm(e.f))} → ${qt(nm(e.t))}`)}}return}
+  if(ev.target.closest('#blkh')){blkOpen=!blkOpen;renderDoc();return}
+  const m=ev.target.closest('[data-md]'),ta=$('#mdsrc');
+  if(m&&ta){const k=m.dataset.md,a=ta.selectionStart,b=ta.selectionEnd,v=ta.value;
+    if(k==='**'||k==='~~')ta.value=v.slice(0,a)+k+(v.slice(a,b)||'текст')+k+v.slice(b);
+    else{const ls=v.lastIndexOf('\n',a-1)+1;ta.value=v.slice(0,ls)+k+v.slice(ls)}
+    ta.dispatchEvent(new Event('input'));ta.focus()}});
+$('#mv').onclick=()=>{mdMode=false;renderDoc()};$('#mm').onclick=()=>{mdMode=true;renderDoc()};
+$('#dchip').onclick=()=>{diffOpen=!diffOpen;renderDoc()};
+$('#strip').onclick=()=>{logOpen=!logOpen;renderLog()};
+$('#helpb').onclick=()=>{$('#pop').hidden=!$('#pop').hidden};
+$('#back').onclick=()=>{const b=backStack.pop();if(b)openDoc(b)};
+$('#undo').onclick=()=>jump(st.idx-1);$('#redo').onclick=()=>jump(st.idx+1);$('#reset').onclick=()=>jump(0);$('#fit').onclick=fit;
+$('#zi').onclick=()=>zoomBy(1.2);$('#zo').onclick=()=>zoomBy(1/1.2);
+$('#addn').onclick=()=>{const r=stage.getBoundingClientRect();addNode((r.width/2-view.x)/view.k,(r.height/2-view.y)/view.k)};
+$('#addg').onclick=addGroup;
+for(const [id,v,min,max] of [['sp1','--c1',120,360],['sp2','--c2',220,760]])$('#'+id).addEventListener('pointerdown',ev=>{ev.preventDefault();
+  const c=$('#cols'),w0=$('#'+id).previousElementSibling.getBoundingClientRect().width,x0=ev.clientX;
+  const mv=e=>c.style.setProperty(v,Math.max(min,Math.min(max,w0+e.clientX-x0))+'px'),up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up)};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up)});
+$('#copy').onclick=()=>{const txt=h=>h.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/\s+/g,' ');
+  const d=DOCS.find(x=>x.id===docId),ops=netOps().map(x=>'- '+txt(x.l)),td=mdDiff(d);td.del.forEach(l=>ops.push('- текст, убрано: '+l));td.add.forEach(l=>ops.push('- текст, добавлено: '+l));
+  const t=`## ${d.dir}${d.name}\n`+(ops.length?ops.join('\n'):'- правок нет');
+  try{navigator.clipboard.writeText(t).then(()=>toast('Дифф скопирован, правок: '+ops.length,1800),()=>toast('Скопировать не вышло — выдели строки в журнале',2400))}catch(e){toast('Скопировать не вышло — выдели строки в журнале',2400)}};
+let toastT=0;
+function toast(m,ms){const s=$('#toast');clearTimeout(toastT);if(!m){s.hidden=true;return}s.textContent=m;s.hidden=false;if(ms)toastT=setTimeout(()=>s.hidden=true,ms)}
+
+/* ---------- прогон сценария ---------- */
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function hideTok(){$('#tok').setAttribute('cx',-999);$('#tokh').setAttribute('cx',-999)}
+function findEdge(a,b){let e=sc.edges.find(e=>e.f===a&&e.t===b);if(e)return{e,rev:false};e=sc.edges.find(e=>(e.bi||e.und)&&e.f===b&&e.t===a);return e?{e,rev:true}:null}
+function paintFlow(){const W=$('#world'),cap=$('#cap'),run=$('#run');
+  run.textContent=flow&&flow.playing?'ǁ':'▶';
+  if(!flow){W.classList.remove('running');cap.hidden=true;return}
+  W.classList.add('running');const s=flow.seq,n=s.length-1;
+  for(let k=0;k<=flow.i;k++){const el=document.querySelector(`.node[data-id="${s[k]}"]`);if(el){el.classList.add('lit');if(k===flow.i)el.classList.add(flow.stuck?'stuck':'here')}
+    if(k<flow.i){const f=findEdge(s[k],s[k+1]);if(f){const g=document.querySelector(`.eg[data-eid="${CSS.escape(f.e.id)}"]`);if(g)g.classList.add('done')}}}
+  let t;if(flow.stuck)t=`Поток встал: из «${nm(s[flow.i])}» нет пути в «${item(s[flow.i+1])?nm(s[flow.i+1]):'удалённый узел'}»`;
+  else if(flow.i===0)t=`Старт: ${nm(s[0])}`;
+  else{const f=findEdge(s[flow.i-1],s[flow.i]);t=`Шаг ${flow.i} из ${n}: ${nm(s[flow.i-1])} → ${nm(s[flow.i])}${f&&f.e.l?' · '+f.e.l:''}${flow.i===n?' · конец':''}`}
+  cap.textContent=t;cap.className='cap'+(flow.stuck?' bad':'');cap.hidden=false}
+function flowStart(){const ri=+$('#scn').value||0;sel.clear();flow={seq:SCENES[sceneOf()].runs[ri].seq,i:0,stuck:false,playing:false,busy:false};hideTok();renderCanvas()}
+async function stepF(){if(!flow)flowStart();const my=flow;if(my.busy||my.i>=my.seq.length-1)return false;
+  const a=my.seq[my.i],b=my.seq[my.i+1],f=item(a)&&item(b)?findEdge(a,b):null;
+  if(!f){my.stuck=true;my.playing=false;renderCanvas();return false}
+  const g=document.querySelector(`.eg[data-eid="${CSS.escape(f.e.id)}"]`),p=g.querySelector('.ev'),len=p.getTotalLength();g.classList.add('lit');my.busy=true;
+  const slow=!matchMedia('(prefers-reduced-motion:reduce)').matches,dur=slow?Math.max(380,Math.min(1100,len*1.5)):1,t0=performance.now(),tok=$('#tok'),th=$('#tokh');
+  await new Promise(res=>{(function step(now){if(flow!==my)return res();const t=Math.min(1,(now-t0)/dur),u=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,pt=p.getPointAtLength((f.rev?1-u:u)*len);
+    tok.setAttribute('cx',pt.x);tok.setAttribute('cy',pt.y);th.setAttribute('cx',pt.x);th.setAttribute('cy',pt.y);t<1?requestAnimationFrame(step):res()})(t0)});
+  if(flow!==my)return false;my.busy=false;my.i++;hideTok();renderCanvas();return true}
+function stepB(){if(!flow||flow.busy)return;flow.playing=false;if(flow.stuck)flow.stuck=false;else if(flow.i>0)flow.i--;renderCanvas()}
+async function play(){if(flow&&flow.playing){flow.playing=false;renderCanvas();return}
+  if(!flow||flow.stuck||flow.i>=flow.seq.length-1)flowStart();const my=flow;my.playing=true;renderCanvas();await wait(350);
+  while(flow===my&&my.playing){const ok=await stepF();if(!ok)break;const it=item(my.seq[my.i]);await wait(it&&it.k==='gate'?650:240)}
+  if(flow===my){my.playing=false;renderCanvas()}}
+$('#run').onclick=play;$('#ff').onclick=()=>{if(flow)flow.playing=false;stepF()};$('#fb').onclick=stepB;
+$('#stsel').onchange=ev=>switchScene(+ev.target.value);
+$('#scn').onchange=()=>{flow=null;hideTok();renderCanvas()};
+window.addEventListener('resize',()=>{if(st&&sceneOf()&&!st.view)fit()});
+
+
+
+// Перевод между записью схемы (названия, типы словами) и внутренним видом канваса
+// (идентификаторы, координаты). Работает и в окне канваса, и в тестах под Node.
+(function (root) {
+  const NW = 188, NH = 54;
+  const KN = { 'человек': 'actor', 'внешний сервис': 'ext', 'участок': 'place', 'шлюз': 'gate', 'prod': 'prod', 'состояние': 'state' };
+  const GN = { 'территория': 'zone', 'участок': 'area', 'шлюз': 'gate', 'prod': 'prod', 'план': 'future' };
+  const CN = { 'поток': '', 'успех': 'ok', 'отказ': 'no', 'важное': 'acc' };
+  const inv = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [v, k]));
+  const KNi = inv(KN), GNi = inv(GN), CNi = inv(CN);
+  const SHAPE = { 'угловая': 'o', 'плавная': 'c' }, SHAPEi = inv(SHAPE);
+  const edgeKey = (from, to) => from + ' → ' + to;
+
+  /** Запись схемы + раскладка → внутренний вид канваса. Чему не хватило координат, раскладывается само. */
+  function toInternal(model, layout) {
+    const L = { nodes: {}, groups: {}, edges: {}, icons: {}, ...(layout || {}) };
+    const items = model.items.map((i) => {
+      const o = { id: i.name, t: i.name, p: i.parent || null };
+      if (i.group) { o.g = 1; o.gk = GN[i.kind] || 'area'; } else { o.k = KN[i.kind] || 'place'; o.s = i.sub || ''; if (L.icons[i.name]) o.ic = L.icons[i.name]; }
+      if (i.note) o.n = i.note;
+      if (i.inside) o.dive = i.inside;
+      if (i.text) o.text = i.text;
+      return o;
+    });
+    const seen = {};
+    const edges = model.edges.map((e) => {
+      const base = e.from + '>' + e.to;
+      seen[base] = (seen[base] || 0) + 1;
+      const o = { id: seen[base] > 1 ? base + '#' + seen[base] : base, f: e.from, t: e.to, l: e.label || '' };
+      if (CN[e.kind]) o.c = CN[e.kind];
+      if (e.dir === '—') o.und = 1;
+      if (e.dir === '↔') o.bi = 1;
+      if (e.note) o.n = e.note;
+      if (e.text) o.text = e.text;
+      const g = seen[base] === 1 && L.edges[edgeKey(e.from, e.to)];
+      if (g) {
+        if (g.from) o.fa = g.from;
+        if (g.to) o.ta = g.to;
+        if (g.fromAt != null) o.fo = g.fromAt;
+        if (g.toAt != null) o.to = g.toAt;
+        if (Array.isArray(g.bends) && g.bends.length) o.pts = g.bends.map(([x, y]) => ({ x, y }));
+        if (SHAPE[g.shape]) o.sh = SHAPE[g.shape];
+      }
+      return o;
+    });
+    place(items, edges, L);
+    return { items, edges, runs: (model.runs || []).map((r) => ({ t: r.title, seq: r.seq.slice() })) };
+  }
+
+  const rectOf = (i) => (i.g ? { x: i.x, y: i.y, w: i.w, h: i.h } : { x: i.x, y: i.y, w: NW, h: NH });
+  const placed = (i) => Number.isFinite(i.x) && Number.isFinite(i.y) && (!i.g || (Number.isFinite(i.w) && Number.isFinite(i.h)));
+
+  function place(items, edges, L) {
+    for (const i of items) {
+      const c = i.g ? L.groups[i.t] : L.nodes[i.t];
+      if (Array.isArray(c) && c.length >= (i.g ? 4 : 2) && c.every(Number.isFinite)) { [i.x, i.y] = c; if (i.g) { i.w = c[2]; i.h = c[3]; } }
+    }
+    const missing = items.filter((i) => !placed(i));
+    if (!missing.length) return;
+    if (missing.length === items.length) return autoLayout(items, edges);
+    // Часть объектов новая: ставим их рядом с уже разложенными и растягиваем контуры.
+    const kids = (p) => items.filter((i) => (i.p || null) === p);
+    const bbox = (list) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const i of list) if (placed(i)) { const r = rectOf(i); x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); }
+      return x0 === Infinity ? null : { x0, y0, x1, y1 };
+    };
+    const all = bbox(items) || { x0: 40, y0: 40, x1: 40, y1: 40 };
+    let spare = all.y1 + 60;
+    const order = (i) => { let d = 0, p = i.p; while (p) { d++; p = (items.find((x) => x.id === p) || {}).p; } return d; };
+    // Сначала узлы, потом контуры от вложенных к внешним.
+    for (const i of missing.filter((x) => !x.g)) {
+      const par = i.p && items.find((x) => x.id === i.p);
+      const sib = bbox(kids(i.p || null).filter((x) => x !== i));
+      if (par && placed(par)) { i.x = par.x + 24; i.y = sib ? sib.y1 + 30 : par.y + 44; }
+      else if (sib) { i.x = sib.x0; i.y = sib.y1 + 30; }
+      else { i.x = all.x0; i.y = spare; spare += NH + 30; }
+    }
+    for (const g of missing.filter((x) => x.g).sort((a, b) => order(b) - order(a))) {
+      const b = bbox(kids(g.id));
+      if (b) { g.x = b.x0 - 24; g.y = b.y0 - 44; g.w = b.x1 - b.x0 + 48; g.h = b.y1 - b.y0 + 68; }
+      else { g.x = all.x0; g.y = spare; g.w = 340; g.h = 200; spare += 240; }
+    }
+    for (const g of items.filter((x) => x.g).sort((a, b) => order(b) - order(a))) {
+      const b = bbox(kids(g.id));
+      if (!b) continue;
+      const x0 = Math.min(g.x, b.x0 - 24), y0 = Math.min(g.y, b.y0 - 44), x1 = Math.max(g.x + g.w, b.x1 + 24), y1 = Math.max(g.y + g.h, b.y1 + 24);
+      g.x = x0; g.y = y0; g.w = x1 - x0; g.h = y1 - y0;
+    }
+  }
+
+  // Раскладка с нуля: слева направо по ходу связей, контуры обнимают своё содержимое.
+  function autoLayout(items, edges) {
+    const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+    const nodes = items.filter((i) => !i.g);
+    const rank = Object.fromEntries(nodes.map((n) => [n.id, 0]));
+    const cap = Math.min(12, nodes.length);
+    for (let it = 0; it < cap; it++) {
+      let changed = false;
+      for (const e of edges) {
+        if (e.und || !(e.f in rank) || !(e.t in rank) || e.f === e.t) continue;
+        if (rank[e.t] < rank[e.f] + 1 && rank[e.f] + 1 <= cap) { rank[e.t] = rank[e.f] + 1; changed = true; }
+      }
+      if (!changed) break;
+    }
+    const kids = (p) => items.filter((i) => (i.p || null) === p);
+    const rankOf = (i) => {
+      if (!i.g) return rank[i.id];
+      const inner = kids(i.id).map(rankOf).filter(Number.isFinite);
+      return inner.length ? Math.min(...inner) : 0;
+    };
+    const PAD = 24, TOP = 44, GX = 64, GY = 34;
+    const measure = (parent) => {
+      const cols = new Map();
+      for (const c of kids(parent)) {
+        if (c.g) Object.assign(c, measure(c.id));
+        const r = rankOf(c);
+        if (!cols.has(r)) cols.set(r, []);
+        cols.get(r).push(c);
+      }
+      let x = 0, h = 0;
+      for (const r of [...cols.keys()].sort((a, b) => a - b)) {
+        let y = 0, w = 0;
+        for (const c of cols.get(r)) {
+          const cw = c.g ? c.w : NW, ch = c.g ? c.h : NH;
+          c._rx = x; c._ry = y + (c.g ? 14 : 0);
+          y += ch + GY + (c.g ? 14 : 0); w = Math.max(w, cw);
+        }
+        x += w + GX; h = Math.max(h, y - GY);
+      }
+      const inner = { w: Math.max(0, x - GX), h: Math.max(0, h) };
+      return parent === null ? inner : { w: Math.max(240, inner.w + PAD * 2), h: Math.max(110, inner.h + TOP + PAD) };
+    };
+    measure(null);
+    const absolutize = (parent, ox, oy) => {
+      for (const c of kids(parent)) {
+        c.x = Math.round(ox + c._rx); c.y = Math.round(oy + c._ry);
+        delete c._rx; delete c._ry;
+        if (c.g) absolutize(c.id, c.x + PAD, c.y + TOP);
+      }
+    };
+    absolutize(null, 40, 60);
+    void byId;
+  }
+
+  /** Делает названия уникальными: повторам дописывает номер. Возвращает true, если что-то переименовал. */
+  function dedupe(sc) {
+    const used = new Set();
+    let changed = false;
+    for (const i of sc.items) {
+      let name = String(i.t || '').trim() || 'Без названия';
+      if (used.has(name)) { let k = 2; while (used.has(name + ' ' + k)) k++; name = name + ' ' + k; }
+      if (name !== i.t) { i.t = name; changed = true; }
+      used.add(name);
+    }
+    return changed;
+  }
+
+  /** Внутренний вид канваса → запись схемы и раскладка. */
+  function toModel(sc, title, runs) {
+    const name = Object.fromEntries(sc.items.map((i) => [i.id, i.t]));
+    const model = { title, items: [], edges: [], runs: [] };
+    const layout = { nodes: {}, groups: {}, edges: {} };
+    const icons = {};
+    for (const i of sc.items) {
+      const o = { name: i.t, group: !!i.g, kind: i.g ? GNi[i.gk] || 'участок' : KNi[i.k] || 'участок', parent: i.p ? name[i.p] || null : null };
+      if (!i.g && i.s) o.sub = i.s;
+      if (i.n) o.note = i.n;
+      if (i.dive) o.inside = i.dive;
+      if (i.text) o.text = i.text;
+      model.items.push(o);
+      if (i.g) layout.groups[i.t] = [i.x, i.y, i.w, i.h]; else layout.nodes[i.t] = [i.x, i.y];
+      if (!i.g && i.ic) icons[i.t] = i.ic;
+    }
+    for (const e of sc.edges) {
+      if (!(e.f in name) || !(e.t in name)) continue;
+      const o = { from: name[e.f], to: name[e.t], dir: e.und ? '—' : e.bi ? '↔' : '→', kind: CNi[e.c || ''] || 'поток', label: e.l || '' };
+      if (e.n) o.note = e.n;
+      if (e.text) o.text = e.text;
+      model.edges.push(o);
+      const g = {};
+      if (e.fa) g.from = e.fa;
+      if (e.ta) g.to = e.ta;
+      if (e.fo != null) g.fromAt = e.fo;
+      if (e.to != null) g.toAt = e.to;
+      if (e.pts && e.pts.length) g.bends = e.pts.map((p) => [p.x, p.y]);
+      if (e.sh) g.shape = SHAPEi[e.sh];
+      if (Object.keys(g).length) layout.edges[edgeKey(o.from, o.to)] = g;
+    }
+    for (const r of runs || []) {
+      const seq = r.seq.map((id) => name[id]).filter(Boolean);
+      if (seq.length >= 2) model.runs.push({ title: r.t, seq });
+    }
+    if (Object.keys(icons).length) layout.icons = icons;
+    return { model, layout };
+  }
+
+  const api = { toInternal, toModel, dedupe, NW, NH };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.VLConvert = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+// Связь канваса с редактором: получает схемы документа, отдаёт правки.
+// Вставляется в конец скрипта канваса при сборке, поэтому видит его переменные.
+(function () {
+  const vs = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : { postMessage() {} };
+  const root = document.documentElement;
+  root.classList.add('embedded');
+  const theme = () => { root.dataset.theme = /vscode-(dark|high-contrast)(?!-light)/.test(document.body.className) ? 'dark' : 'light'; };
+  theme();
+  new MutationObserver(theme).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  const stageEl = document.getElementById('stage');
+  const errEl = document.createElement('div'); errEl.id = 'vlerr'; errEl.hidden = true; stageEl.appendChild(errEl);
+  const emptyEl = document.createElement('div'); emptyEl.id = 'vlempty'; emptyEl.hidden = true;
+  emptyEl.innerHTML = '<div><p id="vlemptyt"></p><button class="btn" id="vlcreate">Добавить схему в документ</button></div>';
+  stageEl.appendChild(emptyEl);
+  document.getElementById('vlcreate').onclick = () => vs.postMessage({ type: 'create' });
+
+  let docName = null;
+
+  function build(msg) {
+    const same = docName === msg.name;
+    if (st && sc) st.view = { ...view };
+    const views = {}, lines = {};
+    for (const k in ST) { views[k] = ST[k].view; lines[k] = ST[k].lines; }
+    const keep = same && DOCS[0] ? DOCS[0].scenes[DOCS[0].cur] : null;
+    for (const k in SCENES) delete SCENES[k];
+    for (const k in ST) delete ST[k];
+    DOCS.length = 0;
+    for (const s of msg.scenes) {
+      const c = VLConvert.toInternal(s.model, s.layout);
+      SCENES[s.title] = { title: s.title, items: c.items, edges: c.edges, runs: c.runs };
+      initScene(s.title);
+      if (s.base) { const b = VLConvert.toInternal(s.base, s.layout); ST[s.title].baseSnap = JSON.stringify({ items: b.items, edges: b.edges }); }
+      if (same && views[s.title]) ST[s.title].view = views[s.title];
+      if (same && lines[s.title]) ST[s.title].lines = lines[s.title];
+    }
+    const d = { id: 'doc', dir: '', name: msg.name, h: msg.name, scenes: msg.scenes.map((s) => s.title), md: '', md0: '' };
+    initDoc(d);
+    d.cur = Math.max(0, d.scenes.indexOf(keep));
+    DOCS.push(d);
+    docName = msg.name;
+    st = null; sc = null; flow = null; sel.clear(); editing = null; pending = null; backStack = [];
+    errEl.hidden = !(msg.errors && msg.errors.length);
+    errEl.textContent = (msg.errors || []).join(' · ');
+    emptyEl.hidden = d.scenes.length > 0;
+    document.getElementById('vlemptyt').textContent = msg.name ? `В документе «${msg.name}» пока нет схем.` : 'Открой документ Markdown, чтобы увидеть его схемы.';
+    document.getElementById('vlcreate').hidden = !msg.name;
+    if (!d.scenes.length) return;
+    docId = 'doc';
+    openDoc('doc');
+  }
+
+  function push() {
+    if (!sc || !DOCS[0] || !DOCS[0].scenes.length) return;
+    const title = sceneOf();
+    if (VLConvert.dedupe(sc)) renderAll();
+    const out = VLConvert.toModel(sc, title, SCENES[title].runs);
+    vs.postMessage({ type: 'edit', title, model: out.model, layout: out.layout });
+  }
+
+  const commit0 = commitOps, jump0 = jump;
+  commitOps = function (ops, lay) { const n = st.hist.length, i = st.idx; commit0(ops, lay); if (st.hist.length !== n || st.idx !== i) push(); };
+  jump = function (i) { const was = st.idx; jump0(i); if (st.idx !== was) push(); };
+
+  // Переход во вложенную схему открывает другой документ в редакторе.
+  document.addEventListener('click', (ev) => {
+    const d = ev.target.closest('.dive,[data-dive]');
+    if (!d) return;
+    ev.stopPropagation(); ev.preventDefault();
+    vs.postMessage({ type: 'open', path: d.dataset.doc });
+  }, true);
+
+  window.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'doc') build(ev.data); });
+  build({ name: '', scenes: [] });
+  vs.postMessage({ type: 'ready' });
+})();
+
+</script></body></html>

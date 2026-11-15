@@ -672,7 +672,7 @@ function warnings(){const W=[];
   return W}
 function mdDiff(d){const L=t=>t.split('\n').map(x=>x.trim()).filter(Boolean),a=L(d.md0),b=L(d.md),sa=new Set(a),sb=new Set(b);
   return{add:b.filter(x=>!sa.has(x)),del:a.filter(x=>!sb.has(x))}}
-function netOps(){const B=JSON.parse(st.hist[0].snap),C=sc,ops=[],bi=id=>B.items.find(i=>i.id===id),ci=id=>C.items.find(i=>i.id===id);
+function netOps(){const B=JSON.parse(st.baseSnap||st.hist[0].snap),C=sc,ops=[],bi=id=>B.items.find(i=>i.id===id),ci=id=>C.items.find(i=>i.id===id);
   const map=new Map(),used=new Set();
   for(const c of C.items)if(bi(c.id)){map.set(c.id,c.id);used.add(c.id)}
   for(const c of C.items){if(map.has(c.id))continue;const b=B.items.find(b=>!used.has(b.id)&&!ci(b.id)&&b.t===c.t&&!!b.g===!!c.g);if(b){map.set(c.id,b.id);used.add(b.id)}}
