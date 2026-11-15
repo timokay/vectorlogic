@@ -86,7 +86,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .stage{position:relative;overflow:hidden;background-color:var(--canvas);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);touch-action:none;cursor:default;min-height:300px;user-select:none;-webkit-user-select:none}
 .stage.pan{cursor:grabbing}.stage.space{cursor:grab}
 .world{position:absolute;left:0;top:0;transform-origin:0 0}
-#svg{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+#svg,#svgTop{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
 [hidden]{display:none!important}
 #marq{position:absolute;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);border-radius:3px;pointer-events:none}
 
@@ -200,7 +200,9 @@ button,select,input,textarea{font:inherit;color:inherit}
 .eg.lit .ev{stroke:var(--accent);stroke-width:2.6;stroke-dasharray:7 6;animation:flowa .5s linear infinite}
 .eg.done .ev{stroke:var(--accent);stroke-width:2.4}
 @keyframes flowa{to{stroke-dashoffset:-13}}
-.eb{fill:var(--panel);stroke:var(--accent);stroke-width:2}
+.wp{fill:var(--panel);stroke:var(--accent);stroke-width:2;pointer-events:all;cursor:move}
+.wm{fill:var(--panel);stroke:var(--accent);stroke-width:1.5;opacity:.55;pointer-events:all;cursor:copy}
+.wm:hover{opacity:1}
 #arr path{fill:var(--line2)} #arrP path{fill:var(--future)} #arrS path{fill:var(--accent)} #arrOk path{fill:var(--prod)} #arrNo path{fill:var(--danger)}
 #tmp{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:4 4}
 #tok{fill:var(--accent);stroke:var(--panel);stroke-width:2.5}
@@ -285,6 +287,7 @@ button,select,input,textarea{font:inherit;color:inherit}
             <circle id="tokh" r="13" cx="-999" cy="-999" /><circle id="tok" r="6.5" cx="-999" cy="-999" />
           </svg>
           <div id="nodes"></div>
+          <svg id="svgTop" aria-hidden="true"><g id="handles"></g></svg>
         </div>
         <div id="marq" hidden></div>
 
@@ -305,7 +308,7 @@ button,select,input,textarea{font:inherit;color:inherit}
         <div class="insp" id="insp" hidden></div>
         <div class="legend" id="legend"></div>
         <div class="cap" id="cap" hidden></div>
-        <div class="pop" id="pop" hidden><b>тянуть по пустому</b><span>выделить рамкой</span><b>Shift + клик</b><span>добавить к выделенному</span><b>пробел + тянуть, ПКМ, колесо</b><span>двигать канвас</span><b>⌘ / Ctrl + колесо</b><span>масштаб</span><b>двойной клик по пустому</b><span>новый узел</span><b>двойной клик по названию</b><span>переименовать</span><b>двойной клик по линии</b><span>написать текст на связи</span><b>точка справа от узла</b><span>протянуть связь</span><b>тянуть линию</b><span>сдвинуть её в сторону</span><b>концы выбранной линии</b><span>перецепить по краю узла</span><b>⋯ на узле или линии</b><span>свойства и заметка</span><b>уголок контура</b><span>изменить размер</span><b>Delete</b><span>удалить выбранное</span><b>⌘Z / ⇧⌘Z</b><span>отменить / вернуть</span><b>Esc</b><span>снять выделение и прогон</span></div>
+        <div class="pop" id="pop" hidden><b>тянуть по пустому</b><span>выделить рамкой</span><b>Shift + клик</b><span>добавить к выделенному</span><b>пробел + тянуть, ПКМ, колесо</b><span>двигать канвас</span><b>⌘ / Ctrl + колесо</b><span>масштаб</span><b>двойной клик по пустому</b><span>новый узел</span><b>двойной клик по названию</b><span>переименовать</span><b>двойной клик по линии</b><span>написать текст на связи</span><b>точка справа от узла</b><span>протянуть связь</span><b>тянуть линию или кружок на ней</b><span>добавить точку изгиба</span><b>двойной клик по точке изгиба</b><span>убрать её</span><b>концы выбранной линии</b><span>перецепить по краю узла</span><b>⋯ на узле или линии</b><span>свойства и заметка</span><b>уголок контура</b><span>изменить размер</span><b>Delete</b><span>удалить выбранное</span><b>⌘Z / ⇧⌘Z</b><span>отменить / вернуть</span><b>Esc</b><span>снять выделение и прогон</span></div>
         <div class="toast" id="toast" hidden></div>
       </div>
       <button class="strip" id="strip"></button>
@@ -526,34 +529,44 @@ function clean(P){const o=[];for(const p of P){const l=o[o.length-1];if(l&&dist(
 function hits(P){let n=0;for(let k=1;k<P.length-2;k++){const u=P[k],v=P[k+1],x0=Math.min(u.x,v.x),x1=Math.max(u.x,v.x),y0=Math.min(u.y,v.y),y1=Math.max(u.y,v.y);
   for(const i of sc.items){if(i.g)continue;if(x1>i.x+2&&x0<i.x+NW-2&&y1>i.y+2&&y0<i.y+NH-2)n++}}return n}
 const plen=P=>{let s=0;for(let k=1;k<P.length;k++)s+=dist(P[k-1],P[k]);return s};
-function ortho(e,p,q){const S=20,a={x:p.x+p.nx*S,y:p.y+p.ny*S},b={x:q.x+q.nx*S,y:q.y+q.ny*S},ph=p.nx!==0,qh=q.nx!==0,v=e.via;
+function ortho(e,p,q){const S=20,a={x:p.x+p.nx*S,y:p.y+p.ny*S},b={x:q.x+q.nx*S,y:q.y+q.ny*S},ph=p.nx!==0,qh=q.nx!==0,W=e.pts||[];
+  if(W.length){const P=[p,a],n=W.length;
+    const rev=(a,b,c)=>{const x1=Math.sign(b.x-a.x),y1=Math.sign(b.y-a.y),x2=Math.sign(c.x-b.x),y2=Math.sign(c.y-b.y);return(x1&&x1===-x2&&!y1&&!y2)||(y1&&y1===-y2&&!x1&&!x2)};
+    const pick=(v,next,prefH)=>{const prev=P[P.length-2],u=P[P.length-1],H={x:v.x,y:u.y},V={x:u.x,y:v.y};
+      const bad=c=>{const q=[prev,u,c,v].concat(next?[next]:[]).filter((x,i,A)=>!i||dist(x,A[i-1])>.5);let k=0;for(let j=2;j<q.length;j++)if(rev(q[j-2],q[j-1],q[j]))k++;return k};
+      const [A,B]=prefH?[H,V]:[V,H];return bad(B)<bad(A)?B:A};
+    W.forEach((w,i)=>{P.push(Object.assign(pick(w,null,ph),{leg:i}),{x:w.x,y:w.y,leg:i})});
+    P.push(Object.assign(pick(b,q,!qh),{leg:n}),{x:b.x,y:b.y,leg:n},{x:q.x,y:q.y,leg:n});return clean(P)}
   const hh=mx=>[p,a,{x:mx,y:a.y},{x:mx,y:b.y},b,q],vv=my=>[p,a,{x:a.x,y:my},{x:b.x,y:my},b,q];
   const span=(u,w)=>[(u+w)/2,u,w,Math.min(u,w)-34,Math.max(u,w)+34,(3*u+w)/4,(u+3*w)/4,Math.min(u,w)-110,Math.max(u,w)+110];
-  let C=[];
-  if(v){if(ph&&qh)C=[hh(v.x)];else if(!ph&&!qh)C=[vv(v.y)];
-    else if(ph)C=[[p,a,{x:v.x,y:a.y},{x:v.x,y:v.y},{x:b.x,y:v.y},b,q]];else C=[[p,a,{x:a.x,y:v.y},{x:v.x,y:v.y},{x:v.x,y:b.y},b,q]]}
-  else{if(ph&&qh)C=span(a.x,b.x).map(hh);else if(!ph&&!qh)C=span(a.y,b.y).map(vv);
-    else if(ph)C=[[p,a,{x:b.x,y:a.y},b,q]].concat(span(a.x,b.x).map(hh));
-    else C=[[p,a,{x:a.x,y:b.y},b,q]].concat(span(a.y,b.y).map(vv))}
+  let C;if(ph&&qh)C=span(a.x,b.x).map(hh);else if(!ph&&!qh)C=span(a.y,b.y).map(vv);
+  else if(ph)C=[[p,a,{x:b.x,y:a.y},b,q]].concat(span(a.x,b.x).map(hh));
+  else C=[[p,a,{x:a.x,y:b.y},b,q]].concat(span(a.y,b.y).map(vv));
   let best=null,bs=1e18;for(const c of C){const P=clean(c),s=hits(P)*1e5+plen(P)+P.length*6;if(s<bs){bs=s;best=P}}return best}
+function midsOf(P){const M=[];for(let k=1;k<P.length;k++)if(dist(P[k-1],P[k])>46)M.push({x:(P[k-1].x+P[k].x)/2,y:(P[k-1].y+P[k].y)/2,leg:P[k].leg||0});return M}
+function nearestLeg(id,w){const g=GE.get(id);if(!g)return 0;let best=0,bd=1e18;const P=g.P;
+  for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k],L=dist(a,b)||1,t=Math.max(0,Math.min(1,((w.x-a.x)*(b.x-a.x)+(w.y-a.y)*(b.y-a.y))/(L*L))),d=Math.hypot(w.x-a.x-t*(b.x-a.x),w.y-a.y-t*(b.y-a.y));
+    if(d<bd){bd=d;best=P[k].leg||0}}return best}
 function roundPath(P){let d=`M${P[0].x} ${P[0].y}`;for(let k=1;k<P.length-1;k++){const a=P[k-1],c=P[k],b=P[k+1],da=dist(a,c)||1,db=dist(c,b)||1,r=Math.min(10,da/2,db/2);
   d+=`L${c.x+(a.x-c.x)/da*r} ${c.y+(a.y-c.y)/da*r}Q${c.x} ${c.y} ${c.x+(b.x-c.x)/db*r} ${c.y+(b.y-c.y)/db*r}`}
   const l=P[P.length-1];return d+`L${l.x} ${l.y}`}
 function midOf(P){let h=plen(P)/2;for(let k=1;k<P.length;k++){const s=dist(P[k-1],P[k]);if(h<=s){const t=s?h/s:0;return{mx:P[k-1].x+(P[k].x-P[k-1].x)*t,my:P[k-1].y+(P[k].y-P[k-1].y)*t}}h-=s}return{mx:P[0].x,my:P[0].y}}
 function geom(e){const A=item(e.f),B=item(e.t);if(!A||!B)return null;const a=rect(A),b=rect(B);
   const [sa,sb]=sidesOf(e,a,b),p=sidePt(a,sa,PO.get(e.id+'f')),q=sidePt(b,sb,PO.get(e.id+'t'));
-  if((e.sh||st.lines)==='o'){const P=ortho(e,p,q);return Object.assign({d:roundPath(P),p,q},midOf(P))}
-  if(e.via){const v=e.via,L=dist(p,q)||1,tx=(q.x-p.x)/L,ty=(q.y-p.y)/L,o1=Math.max(20,dist(v,p)*.4),o2=Math.max(20,dist(q,v)*.4);
-    return{d:`M${p.x} ${p.y}C${p.x+p.nx*o1} ${p.y+p.ny*o1} ${v.x-tx*o1} ${v.y-ty*o1} ${v.x} ${v.y}S${q.x+q.nx*o2} ${q.y+q.ny*o2} ${q.x} ${q.y}`,mx:v.x,my:v.y,p,q}}
-  const o=Math.max(28,Math.min(200,dist(p,q)*.42)),c1={x:p.x+p.nx*o,y:p.y+p.ny*o},c2={x:q.x+q.nx*o,y:q.y+q.ny*o};
-  return{d:`M${p.x} ${p.y}C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${q.x} ${q.y}`,mx:(p.x+3*c1.x+3*c2.x+q.x)/8,my:(p.y+3*c1.y+3*c2.y+q.y)/8,p,q}}
+  if((e.sh||st.lines)==='o'){const P=ortho(e,p,q);return Object.assign({d:roundPath(P),p,q,P,mids:midsOf(P)},midOf(P))}
+  const W=e.pts||[],pts=[p,...W,q],n=pts.length,P=pts.map((x,i)=>({x:x.x,y:x.y,leg:Math.max(0,i-1)}));
+  const tan=i=>{if(i===0)return{x:p.nx,y:p.ny};if(i===n-1)return{x:-q.nx,y:-q.ny};const L=dist(pts[i-1],pts[i+1])||1;return{x:(pts[i+1].x-pts[i-1].x)/L,y:(pts[i+1].y-pts[i-1].y)/L}};
+  let d=`M${p.x} ${p.y}`;for(let i=0;i<n-1;i++){const A=pts[i],B=pts[i+1],o=Math.max(16,Math.min(200,dist(A,B)*.4)),ta=tan(i),tb=tan(i+1);d+=`C${A.x+ta.x*o} ${A.y+ta.y*o} ${B.x-tb.x*o} ${B.y-tb.y*o} ${B.x} ${B.y}`}
+  if(W.length){const m=W[Math.floor((W.length-1)/2)];return{d,p,q,P,mids:[],mx:m.x,my:m.y}}
+  const o=Math.max(16,Math.min(200,dist(p,q)*.4)),c1={x:p.x+p.nx*o,y:p.y+p.ny*o},c2={x:q.x+q.nx*o,y:q.y+q.ny*o};
+  return{d,p,q,P,mids:[],mx:(p.x+3*c1.x+3*c2.x+q.x)/8,my:(p.y+3*c1.y+3*c2.y+q.y)/8}}
 
 /* ---------- отрисовка ---------- */
 function applyView(){ $('#world').style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`;
   const s=$('#stage').style;let gs=22*view.k;while(gs<18)gs*=2;s.backgroundSize=`${gs}px ${gs}px`;s.backgroundPosition=`${view.x}px ${view.y}px`;$('#pct').textContent=Math.round(view.k*100)+'%';placeInsp()}
 function renderCanvas(){
   computePorts();GE=new Map();
-  let g='',n='',e='';const runs=SCENES[sceneOf()].runs,o=one(),sn=o&&item(o)&&!item(o).g?o:null,se=o?edge(o):null;
+  let g='',n='',e='',hd='';const runs=SCENES[sceneOf()].runs,o=one(),sn=o&&item(o)&&!item(o).g?o:null,se=o?edge(o):null;
   for(const i of sc.items){const s=sel.has(i.id),ed=editing===i.id;
     if(i.g){g+=`<div class="grp g-${i.gk}${s?' sel':''}" style="left:${i.x}px;top:${i.y}px;width:${i.w}px;height:${i.h}px">
       <div class="gt" data-gid="${i.id}"${i.n?` title="${esc(i.n)}"`:''}>${ed?`<input class="ren" id="ren" value="${esc(i.t)}" style="width:${Math.max(130,i.t.length*8)}px">`:esc(i.t)}${i.dive?`<button class="dive" data-doc="${i.dive}" title="Открыть детальную схему">внутрь ↘</button>`:''}<button class="more" data-more="${i.id}" title="Свойства и заметка">⋯</button></div>${s&&sel.size===1?`<span class="rs" data-rs="${i.id}"></span>`:''}</div>`}
@@ -564,10 +577,11 @@ function renderCanvas(){
   }
   for(const ed of sc.edges){const q=geom(ed);if(!q)continue;GE.set(ed.id,q);const A=item(ed.f),B=item(ed.t);
     const pl=inFuture(A)||inFuture(B),s=sel.has(ed.id),rel=sn&&(ed.f===sn||ed.t===sn),mk=s||rel?'arrS':pl?'arrP':ed.c==='ok'?'arrOk':ed.c==='no'?'arrNo':ed.c==='acc'?'arrS':'arr';
-    e+=`<g class="eg${pl?' planned':''}${ed.c?' c-'+ed.c:''}${s?' sel':''}${rel?' rel':''}${sn&&!rel?' dimd':''}" data-eid="${esc(ed.id)}"><path class="eh" d="${q.d}"/><path class="ev" d="${q.d}" ${ed.und?'':`marker-end="url(#${mk})"`} ${ed.bi?`marker-start="url(#${mk})"`:''}/>${ed.l&&editing!=='e:'+ed.id?`<text x="${q.mx}" y="${q.my+(s?-9:3.5)}">${esc(ed.l)}</text>`:''}${s&&sel.size===1?`<circle class="eb" cx="${q.mx}" cy="${q.my}" r="5"/><circle class="ep" data-ep="f" cx="${q.p.x}" cy="${q.p.y}" r="5.5"/><circle class="ep" data-ep="t" cx="${q.q.x}" cy="${q.q.y}" r="5.5"/>`:''}</g>`;
+    e+=`<g class="eg${pl?' planned':''}${ed.c?' c-'+ed.c:''}${s?' sel':''}${rel?' rel':''}${sn&&!rel?' dimd':''}" data-eid="${esc(ed.id)}"><path class="eh" d="${q.d}"/><path class="ev" d="${q.d}" ${ed.und?'':`marker-end="url(#${mk})"`} ${ed.bi?`marker-start="url(#${mk})"`:''}/>${ed.l&&editing!=='e:'+ed.id?`<text x="${q.mx}" y="${q.my+(s?-9:3.5)}">${esc(ed.l)}</text>`:''}</g>`;
+    if(s&&sel.size===1)hd+=`${q.mids.map(m=>`<circle class="wm" data-leg="${m.leg}" cx="${m.x}" cy="${m.y}" r="4"/>`).join('')}${(ed.pts||[]).map((w,i)=>`<circle class="wp" data-wi="${i}" cx="${w.x}" cy="${w.y}" r="5.5"/>`).join('')}<circle class="ep" data-ep="f" cx="${q.p.x}" cy="${q.p.y}" r="5.5"/><circle class="ep" data-ep="t" cx="${q.q.x}" cy="${q.q.y}" r="5.5"/>`;
     if(s&&sel.size===1&&editing!=='e:'+ed.id)n+=`<button class="more em" data-more="${esc(ed.id)}" title="Свойства и заметка" style="left:${q.mx+9}px;top:${q.my-27}px">⋯</button>`;
     if(editing==='e:'+ed.id)n+=`<input class="ren elab" id="ren" value="${esc(ed.l)}" placeholder="что происходит" style="left:${q.mx-75}px;top:${q.my-12}px">`}
-  $('#groups').innerHTML=g;$('#nodes').innerHTML=n;$('#edges').innerHTML=e;
+  $('#groups').innerHTML=g;$('#nodes').innerHTML=n;$('#edges').innerHTML=e;$('#handles').innerHTML=hd;
   $('#tmp').setAttribute('d',tmp?`M${tmp.x1} ${tmp.y1}L${tmp.x2} ${tmp.y2}`:'');
   const r=$('#ren');if(r){r.focus();r.select();
     r.onkeydown=ev=>{if(ev.key==='Enter')endRename(r.value);else if(ev.key==='Escape')endRename(null);ev.stopPropagation()};
@@ -599,7 +613,7 @@ function renderInsp(){const p=$('#insp'),id=one();
       <label>Смысл<select id="if-c" data-f="c">${opt(CN,e.c)}</select></label>
       <label>Форма линии<select id="if-sh" data-f="sh">${opt(SH,e.sh)}</select></label>
       <label>Заметка — агенту уходит<textarea id="if-n" data-f="n" placeholder="Почему так, что учесть">${esc(e.n||'')}</textarea></label>
-      <div class="row">${e.via||e.fo!=null||e.to!=null?'<button class="btn" data-act="unbend">Сбросить форму</button>':''}<button class="btn dng" data-act="del">Удалить</button></div>`}
+      <div class="row">${e.pts||e.fo!=null||e.to!=null?'<button class="btn" data-act="unbend">Сбросить форму</button>':''}<button class="btn dng" data-act="del">Удалить</button></div>`}
   p.innerHTML=h;p.hidden=!h;placeInsp()}
 function placeInsp(){const p=$('#insp');if(p.hidden)return;const S=$('#stage').getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const id of sel){const i=item(id),g=GE.get(id),r=i?rect(i):g?{x:g.mx,y:g.my-14,w:0,h:28}:null;if(!r)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.x+r.w);y1=Math.max(y1,r.y+r.h)}
@@ -787,6 +801,11 @@ stage.addEventListener('pointerdown',ev=>{
   const now=performance.now(),dbl=ev.button===0&&now-last.t<380&&Math.hypot(ev.clientX-last.x,ev.clientY-last.y)<8;last={t:dbl?0:now,x:ev.clientX,y:ev.clientY};
   const w=toWorld(ev),h=ev.target.closest('.handle'),rs=ev.target.closest('.rs'),n=ev.target.closest('.node'),gt=ev.target.closest('.gt'),eg=ev.target.closest('.eg');
   ev.preventDefault();
+  const se=one()?edge(one()):null,wp=ev.target.closest('.wp'),wm=ev.target.closest('.wm');
+  if(se&&wp&&ev.button===0){const i=+wp.dataset.wi;
+    if(dbl){se.pts.splice(i,1);if(!se.pts.length)delete se.pts;commitOps([],`убрал точку изгиба ${qt(nm(se.f))} → ${qt(nm(se.t))}`);return}
+    drag={type:'wp',e:se,i,sx:w.x,sy:w.y,moved:0};return}
+  if(se&&wm&&ev.button===0){const i=+wm.dataset.leg;se.pts=se.pts||[];se.pts.splice(i,0,{x:Math.round(w.x),y:Math.round(w.y)});drag={type:'wp',e:se,i,sx:w.x,sy:w.y,moved:4};renderCanvas();return}
   if(ev.button===1||ev.button===2||(spaceDown&&ev.button===0)||(ev.pointerType==='touch'&&!h&&!rs&&!n&&!gt&&!eg)){drag={type:'pan',cx:ev.clientX,cy:ev.clientY,vx:view.x,vy:view.y};stage.classList.add('pan');return}
   if(dbl){if(n||gt){const id=n?n.dataset.id:gt.dataset.gid;sel=new Set([id]);editing=id;renderCanvas()}
     else if(eg){sel=new Set([eg.dataset.eid]);editing='e:'+eg.dataset.eid;renderCanvas()}
@@ -801,7 +820,7 @@ stage.addEventListener('pointerdown',ev=>{
     const roots=[...sel].map(item).filter(Boolean),mv=new Map();for(const i of roots){mv.set(i.id,i);if(i.g)desc(i.id).forEach(d=>mv.set(d.id,d))}
     drag={type:'move',id,roots,sx:w.x,sy:w.y,mv:[...mv.values()].map(m=>({m,x:m.x,y:m.y})),moved:0};renderCanvas()}
   else if(eg){const id=eg.dataset.eid;if(ev.shiftKey){sel.has(id)?sel.delete(id):sel.add(id)}else sel=new Set([id]);
-    drag={type:'bend',e:edge(id),moved:0,sx:w.x,sy:w.y};renderCanvas()}
+    drag={type:'bend',e:edge(id),moved:0,sx:w.x,sy:w.y,leg:nearestLeg(id,w)};renderCanvas()}
   else{const r=stage.getBoundingClientRect();drag={type:'marq',x0:ev.clientX-r.left,y0:ev.clientY-r.top,add:ev.shiftKey,moved:0}}});
 window.addEventListener('pointermove',ev=>{if(!drag)return;
   if(drag.type==='pan'){view.x=drag.vx+ev.clientX-drag.cx;view.y=drag.vy+ev.clientY-drag.cy;applyView();return}
@@ -814,7 +833,11 @@ window.addEventListener('pointermove',ev=>{if(!drag)return;
     if(!ox&&!oy){const ds={l:w.x-r.x,r:r.x+r.w-w.x,t:w.y-r.y,b:r.y+r.h-w.y};s=Object.keys(ds).sort((a,b)=>ds[a]-ds[b])[0]}else if(ox>=oy)s=w.x<r.x?'l':'r';else s=w.y<r.y?'t':'b';
     let o=(s==='l'||s==='r')?(w.y-r.y)/r.h:(w.x-r.x)/r.w;o=Math.max(.1,Math.min(.9,o));for(const m of [.25,.5,.75])if(Math.abs(o-m)<.07)o=m;
     e[f?'fa':'ta']=s;e[f?'fo':'to']=+o.toFixed(2)}
-  else if(drag.type==='bend'){drag.e.via={x:Math.round(w.x),y:Math.round(w.y)}}
+  else if(drag.type==='bend'||drag.type==='wp'){const e=drag.e;
+    if(drag.type==='bend'){e.pts=e.pts||[];e.pts.splice(drag.leg,0,{x:0,y:0});drag.type='wp';drag.i=drag.leg}
+    let x=Math.round(w.x),y=Math.round(w.y);const g=GE.get(e.id),P=g?g.P:[],T=7/view.k,nb=[e.pts[drag.i-1]||P[1],e.pts[drag.i+1]||P[P.length-2]];
+    for(const o of nb){if(!o)continue;if(Math.abs(o.x-x)<T)x=Math.round(o.x);if(Math.abs(o.y-y)<T)y=Math.round(o.y)}
+    e.pts[drag.i]={x,y}}
   else if(drag.type==='resize'){drag.g.w=Math.max(150,Math.round(drag.w0+dx));drag.g.h=Math.max(90,Math.round(drag.h0+dy))}
   else for(const o of drag.mv){o.m.x=Math.round(o.x+dx);o.m.y=Math.round(o.y+dy)}
   renderCanvas()});
@@ -827,7 +850,7 @@ window.addEventListener('pointerup',ev=>{if(!drag)return;const d=drag;drag=null;
     else if(!d.add){sel.clear();if(flow){flow=null;hideTok()}}
     renderCanvas()}
   else if(d.type==='port'){if(d.moved>3)commitOps([],`перецепил линию ${qt(nm(d.e.f))} → ${qt(nm(d.e.t))}`)}
-  else if(d.type==='bend'){if(d.moved>3)commitOps([],`сдвинул линию ${qt(nm(d.e.f))} → ${qt(nm(d.e.t))}`)}
+  else if(d.type==='bend'||d.type==='wp'){if(d.moved>3)commitOps([],`изменил путь линии ${qt(nm(d.e.f))} → ${qt(nm(d.e.t))}`)}
   else if(d.type==='resize'){if(d.moved>3){const ops=reparent(sc.items.filter(i=>i!==d.g));commitOps(ops,`изменил размер контура ${qt(d.g.t)}`)}}
   else if(d.type==='move'){if(d.moved>3){const ops=reparent(d.roots.filter(i=>!(i.p&&sel.has(i.p))));commitOps(ops,d.roots.length>1?`подвинул ${d.roots.length} объекта`:`подвинул ${qt(d.roots[0].t)}`)}}});
 stage.addEventListener('wheel',ev=>{ev.preventDefault();const r=stage.getBoundingClientRect();
@@ -850,7 +873,7 @@ document.addEventListener('click',ev=>{const d=ev.target.closest('[data-doc]');
   const act=ev.target.closest('[data-act]');if(act){const a=act.dataset.act;
     if(a==='revert'){const d=DOCS.find(x=>x.id===docId);d.md=d.md0;diffOpen=false;renderDoc();renderTree();if(d.scene)renderLog();return}
     if(a==='del')del();else if(a==='group')addGroup();
-    else if(a==='unbend'){const e=edge(one());if(e){delete e.via;delete e.fo;delete e.to;commitOps([],`сбросил форму линии ${qt(nm(e.f))} → ${qt(nm(e.t))}`)}}return}
+    else if(a==='unbend'){const e=edge(one());if(e){delete e.pts;delete e.fo;delete e.to;commitOps([],`сбросил форму линии ${qt(nm(e.f))} → ${qt(nm(e.t))}`)}}return}
   if(ev.target.closest('#blkh')){blkOpen=!blkOpen;renderDoc();return}
   const m=ev.target.closest('[data-md]'),ta=$('#mdsrc');
   if(m&&ta){const k=m.dataset.md,a=ta.selectionStart,b=ta.selectionEnd,v=ta.value;
