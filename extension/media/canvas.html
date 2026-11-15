@@ -308,7 +308,7 @@ html.embedded,html.embedded body{height:100%;margin:0}
         </div>
         <div id="marq" hidden></div>
 
-        <div class="fl tl"><button class="ib" id="back" hidden title="Назад к карте">←</button><span class="stitle" id="stitle"></span><select class="stsel" id="stsel" hidden aria-label="Схема документа"></select><span class="seph"></span><select id="scn" aria-label="Сценарий потока"></select><button class="ib" id="fb" title="Шаг назад">‹</button><button class="ib go" id="run" title="Запустить сценарий">▶</button><button class="ib" id="ff" title="Шаг вперёд">›</button></div>
+        <div class="fl tl"><button class="ib" id="back" hidden title="Назад к карте">←</button><span class="stitle" id="stitle"></span><select class="stsel" id="stsel" hidden aria-label="Схема документа"></select><span class="seph"></span><select id="scn" aria-label="Сценарий потока"></select><button class="ib" id="fb" title="Шаг назад">‹</button><button class="ib go" id="run" title="Запустить сценарий"></button><button class="ib" id="ff" title="Шаг вперёд">›</button></div>
         <div class="fl rail">
           <button class="ib" id="addn" title="Новый узел"><svg viewBox="0 0 16 16"><rect x="1.8" y="4" width="9.4" height="8" rx="2"/><path d="M13.5 2v4M11.5 4h4"/></svg></button>
           <button class="ib" id="addg" title="Новый контур: вокруг выбранного или пустой"><svg viewBox="0 0 16 16"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2.5" stroke-dasharray="2.4 2"/></svg></button>
@@ -319,7 +319,7 @@ html.embedded,html.embedded body{height:100%;margin:0}
         </div>
         <div class="fl tr">
           <button class="ib" id="zo" title="Мельче">−</button><span class="pct" id="pct">100%</span><button class="ib" id="zi" title="Крупнее">+</button>
-          <button class="ib wide" id="fit" title="Вписать схему в окно">Вписать</button>
+          <button class="ib" id="fit" title="Вписать схему в окно"><svg viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
           <span class="seph"></span><button class="ib" id="helpb" title="Подсказки и клавиши">?</button>
         </div>
         <div class="insp" id="insp" hidden></div>
@@ -804,7 +804,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function hideTok(){$('#tok').setAttribute('cx',-999);$('#tokh').setAttribute('cx',-999)}
 function findEdge(a,b){let e=sc.edges.find(e=>e.f===a&&e.t===b);if(e)return{e,rev:false};e=sc.edges.find(e=>(e.bi||e.und)&&e.f===b&&e.t===a);return e?{e,rev:true}:null}
 function paintFlow(){const W=$('#world'),cap=$('#cap'),run=$('#run');
-  run.textContent=flow&&flow.playing?'ǁ':'▶';
+  const pl=!!(flow&&flow.playing);if(run.dataset.s!==String(pl)){run.dataset.s=String(pl);run.title=pl?'Пауза':'Запустить сценарий';run.innerHTML=pl?'<svg viewBox="0 0 16 16"><path style="fill:currentColor;stroke:none" d="M4 3h3v10H4zM9 3h3v10H9z"/></svg>':'<svg viewBox="0 0 16 16"><path style="fill:currentColor;stroke:none" d="M5 2.8v10.4L13 8z"/></svg>'}
   if(!flow){W.classList.remove('running');cap.hidden=true;return}
   W.classList.add('running');const s=flow.seq,n=s.length-1;
   for(let k=0;k<=flow.i;k++){const el=document.querySelector(`.node[data-id="${s[k]}"]`);if(el){el.classList.add('lit');if(k===flow.i)el.classList.add(flow.stuck?'stuck':'here')}
