@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node tools/build-extension.mjs && node --test",
     "build": "node tools/build-extension.mjs",
-    "package": "node tools/build-extension.mjs && cd extension && npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository --skip-license -o ../dist/vectorlogic.vsix"
+    "package": "node tools/build-extension.mjs && node tools/build-pilot-doc.mjs && cd extension && npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository --skip-license -o ../dist/vectorlogic.vsix",
+    "doc": "node tools/build-pilot-doc.mjs"
   }
 }

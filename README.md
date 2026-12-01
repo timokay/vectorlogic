@@ -8,7 +8,9 @@
 
 | Путь | Что это |
 |---|---|
+| `HANDOFF.md` | Где мы сейчас: решения, состояние, что делать дальше, открытые вопросы |
 | `dist/vectorlogic.vsix` | Плагин для Cursor и VS Code, готовый к установке |
+| `dist/vectorlogic-проба-в-cursor.md` | Описание системы и план пробы одним файлом, для агента фабрики без доступа к репозиторию. Собирается из `docs/` и `agent/` |
 | `extension/` | Исходники плагина |
 | `docs/pilot-cursor.md` | Описание системы и порядок пробы в Cursor: что появляется в дереве, что сверить с правилами фабрики |
 | `agent/scene-rule.md` | Правило для агентов: как читать схему и что делать при расхождении с текстом |
@@ -48,7 +50,7 @@
 
 ```bash
 npm test          # собрать канвас плагина и прогнать тесты
-npm run package   # собрать dist/vectorlogic.vsix
+npm run package   # собрать dist/vectorlogic.vsix и dist/vectorlogic-проба-в-cursor.md
 node tools/check-webview.cjs   # проверка канваса в браузере, нужен playwright
 ```
 
