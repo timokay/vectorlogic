@@ -5,19 +5,37 @@
   "version": "0.1.0",
   "publisher": "timokay",
   "private": true,
-  "license": "UNLICENSED",
-  "repository": { "type": "git", "url": "https://github.com/timokay/vectorlogic" },
-  "engines": { "vscode": "^1.80.0" },
-  "categories": ["Visualization", "Other"],
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/timokay/vectorlogic"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
   "main": "./extension.js",
-  "activationEvents": ["onLanguage:markdown"],
+  "activationEvents": [
+    "onLanguage:markdown"
+  ],
   "contributes": {
     "commands": [
-      { "command": "vectorlogic.open", "title": "Vectorlogic: открыть схему рядом", "icon": "$(type-hierarchy)" }
+      {
+        "command": "vectorlogic.open",
+        "title": "Vectorlogic: открыть схему рядом",
+        "icon": "$(type-hierarchy)"
+      }
     ],
     "menus": {
       "editor/title": [
-        { "command": "vectorlogic.open", "when": "editorLangId == markdown", "group": "navigation" }
+        {
+          "command": "vectorlogic.open",
+          "when": "editorLangId == markdown",
+          "group": "navigation"
+        }
       ]
     }
   }

@@ -70,4 +70,6 @@ ${read('extension/media/bridge.js')}
   must(!page.includes('fonts.googleapis') && !page.includes('https://'), 'страница не должна ходить в сеть');
   writeFileSync(at('extension/media/canvas.html'), page);
 }
-console.log('плагин собран: extension/lib/scene-format.cjs, extension/media/canvas.html');
+// Лицензия едет внутри плагина.
+writeFileSync(at('extension/LICENSE'), read('LICENSE'));
+console.log('плагин собран: extension/lib/scene-format.cjs, extension/media/canvas.html, extension/LICENSE');
