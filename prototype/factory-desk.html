@@ -529,6 +529,47 @@ function clean(P){const o=[];for(const p of P){const l=o[o.length-1];if(l&&dist(
 function hits(P){let n=0;for(let k=1;k<P.length-2;k++){const u=P[k],v=P[k+1],x0=Math.min(u.x,v.x),x1=Math.max(u.x,v.x),y0=Math.min(u.y,v.y),y1=Math.max(u.y,v.y);
   for(const i of sc.items){if(i.g)continue;if(x1>i.x+2&&x0<i.x+NW-2&&y1>i.y+2&&y0<i.y+NH-2)n++}}return n}
 const plen=P=>{let s=0;for(let k=1;k<P.length;k++)s+=dist(P[k-1],P[k]);return s};
+// Exclude endpoint cards only for the short port stubs.
+function avoidCards(e,p,q,initial){
+  const boxes=sc.items.filter(i=>!i.g).map(i=>({id:i.id,l:i.x-12,r:i.x+NW+12,t:i.y-12,b:i.y+NH+12}));
+  const clear=(a,b,skip)=>!boxes.some(i=>i.id!==skip&&Math.max(a.x,b.x)>i.l&&Math.min(a.x,b.x)<i.r&&Math.max(a.y,b.y)>i.t&&Math.min(a.y,b.y)<i.b);
+  const stub=v=>({x:v.x+12*v.nx,y:v.y+12*v.ny});
+  const start=stub(p),end=stub(q);
+  if(!clear(p,start,e.f)||!clear(q,end,e.t))return initial;
+  const core=[start,...initial.slice(1,-1),end];
+  if(core.slice(1).every((b,k)=>clear(core[k],b)))return initial;
+  // A* over obstacle boundaries. Arrival axis determines the turn penalty.
+  const sorted=a=>[...new Set(a)].sort((a,b)=>a-b);
+  const X=sorted([start.x,end.x,...boxes.flatMap(i=>[i.l,i.r])]);
+  const Y=sorted([start.y,end.y,...boxes.flatMap(i=>[i.t,i.b])]);
+  const open=[],cost=new Map();
+  function add(x,y,axis,g,prev){
+    const key=(y*X.length+x)*2+axis;
+    if(g>=(cost.get(key)??Infinity))return;
+    cost.set(key,g);
+    const pt={x:X[x],y:Y[y]},f=g+Math.abs(pt.x-end.x)+Math.abs(pt.y-end.y);
+    let lo=0,hi=open.length;
+    while(lo<hi){const m=(lo+hi)>>1;if(open[m].f>f)lo=m+1;else hi=m}
+    open.splice(lo,0,{x,y,axis,g,prev,pt,key,f});
+  }
+  add(X.indexOf(start.x),Y.indexOf(start.y),p.nx?0:1,0,null);
+  while(open.length){
+    const u=open.pop();
+    if(cost.get(u.key)!==u.g)continue;
+    if(u.pt.x===end.x&&u.pt.y===end.y){
+      const path=[q];
+      for(let v=u;v;v=v.prev)path.push(v.pt);
+      return [...path,p].reverse().filter((v,k,a)=>!k||k===a.length-1||!((a[k-1].x===v.x&&v.x===a[k+1].x)||(a[k-1].y===v.y&&v.y===a[k+1].y)));
+    }
+    for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){
+      const x=u.x+dx,y=u.y+dy,axis=dx?0:1;
+      if(x<0||y<0||x>=X.length||y>=Y.length)continue;
+      const v={x:X[x],y:Y[y]};
+      if(clear(u.pt,v))add(x,y,axis,u.g+dist(u.pt,v)+(axis===u.axis?0:32),u);
+    }
+  }
+  return initial;
+}
 function ortho(e,p,q){const S=20,a={x:p.x+p.nx*S,y:p.y+p.ny*S},b={x:q.x+q.nx*S,y:q.y+q.ny*S},ph=p.nx!==0,qh=q.nx!==0,W=e.pts||[];
   if(W.length){const P=[p,a],n=W.length;
     const rev=(a,b,c)=>{const x1=Math.sign(b.x-a.x),y1=Math.sign(b.y-a.y),x2=Math.sign(c.x-b.x),y2=Math.sign(c.y-b.y);return(x1&&x1===-x2&&!y1&&!y2)||(y1&&y1===-y2&&!x1&&!x2)};
@@ -542,7 +583,7 @@ function ortho(e,p,q){const S=20,a={x:p.x+p.nx*S,y:p.y+p.ny*S},b={x:q.x+q.nx*S,y
   let C;if(ph&&qh)C=span(a.x,b.x).map(hh);else if(!ph&&!qh)C=span(a.y,b.y).map(vv);
   else if(ph)C=[[p,a,{x:b.x,y:a.y},b,q]].concat(span(a.x,b.x).map(hh));
   else C=[[p,a,{x:a.x,y:b.y},b,q]].concat(span(a.y,b.y).map(vv));
-  let best=null,bs=1e18;for(const c of C){const P=clean(c),s=hits(P)*1e5+plen(P)+P.length*6;if(s<bs){bs=s;best=P}}return best}
+  let best=null,bs=1e18;for(const c of C){const P=clean(c),s=hits(P)*1e5+plen(P)+P.length*6;if(s<bs){bs=s;best=P}}return avoidCards(e,p,q,best)}
 function midsOf(P){const M=[];for(let k=1;k<P.length;k++)if(dist(P[k-1],P[k])>46)M.push({x:(P[k-1].x+P[k].x)/2,y:(P[k-1].y+P[k].y)/2,leg:P[k].leg||0});return M}
 function nearestSeg(id,w){const g=GE.get(id);if(!g)return 1;let best=1,bd=1e18;const P=g.P;
   for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k],L=dist(a,b)||1,t=Math.max(0,Math.min(1,((w.x-a.x)*(b.x-a.x)+(w.y-a.y)*(b.y-a.y))/(L*L))),d=Math.hypot(w.x-a.x-t*(b.x-a.x),w.y-a.y-t*(b.y-a.y));
