@@ -2,7 +2,7 @@
   "name": "vectorlogic",
   "displayName": "Vectorlogic",
   "description": "Канвас со схемами рядом с Markdown: схема хранится в документе текстом, правки мышкой видны агенту как обычный diff",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "timokay",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",

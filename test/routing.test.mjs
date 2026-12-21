@@ -115,3 +115,9 @@ test('явные грани и смещения сохраняются при о
   assert.equal(g.p.nx, 1);
   assert.equal(g.q.nx, -1);
 });
+
+test('скругление сохраняет прямой подход к наконечнику, включая тесные повороты', () => {
+  const draw = P => runInNewContext(geometry + '\nroundPath(P)', { P });
+  assert.equal(draw([{x:0,y:0},{x:60,y:0},{x:60,y:38}]), 'M0 0L46 0Q60 0 60 14L60 38');
+  assert.equal(draw([{x:0,y:0},{x:60,y:0},{x:60,y:12}]), 'M0 0L56 0Q60 0 60 4L60 12');
+});

@@ -133,12 +133,24 @@ button,select,input,textarea{font:inherit;color:inherit}
 .insp textarea{resize:vertical;min-height:54px;line-height:1.4}
 .insp input:focus,.insp select:focus,.insp textarea:focus{border-color:var(--accent)}
 .insp .row{display:flex;gap:6px;flex-wrap:wrap}
-.insp .btn.dng{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 50%,var(--line2))}
+.insp .row:empty{display:none}
+.insp .insp-head{display:flex;align-items:center;justify-content:space-between;margin:-4px -5px -4px 0}
+.insp .trash{color:var(--mute)}
+.insp .trash:is(:hover,:focus-visible){color:var(--danger)}
+.insp .icons{font-size:11.5px;color:var(--mute)}
+.icons summary,.icons button{display:flex;gap:8px;align-items:center;width:100%;padding:5px 7px;font:inherit;font-size:13px;color:var(--ink);background:var(--canvas);border:0;cursor:pointer}
+.icons summary{margin-top:3px;border:1px solid var(--line2);border-radius:7px;list-style:none}
+.icons summary:after{content:'';margin-left:auto;width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:translate(-3px,-2px) rotate(45deg)}
+.icons[open] summary:after{transform:translate(-3px,2px) rotate(225deg)}
+.icons svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.icons button[aria-pressed=true]{color:var(--accent)}
+.icons button:is(:hover,:focus-visible){background:var(--line)}
+.icons .options{border:1px solid var(--line2);border-radius:7px;overflow:hidden;margin-top:3px}
 
-.grp{position:absolute;border:1.5px solid color-mix(in srgb,var(--gc) 55%,transparent);border-radius:14px;background:color-mix(in srgb,var(--gc) 5%,transparent);pointer-events:none;--gc:var(--line2)}
-.grp.g-zone{--gc:var(--mute);background:transparent}
-.grp.g-area{--gc:var(--accent)} .grp.g-gate{--gc:var(--gate)} .grp.g-prod{--gc:var(--prod)}
-.grp.g-future{--gc:var(--future);border-style:dashed}
+.grp{position:absolute;border:1.5px solid color-mix(in srgb,var(--gc) 55%,transparent);border-radius:14px;background:color-mix(in srgb,var(--gc) var(--tint,5%),transparent);pointer-events:none;--gc:var(--line2)}
+.grp.g-zone{--gc:var(--mute);--tint:3%}
+.grp.g-area{--gc:var(--accent)} .grp.g-gate{--tint:6%;--gc:var(--gate)} .grp.g-prod{--tint:6%;--gc:var(--prod)}
+.grp.g-future{--tint:4%;--gc:var(--future);border-style:dashed}
 .grp.sel{box-shadow:0 0 0 2px var(--accent)}
 .gt{position:absolute;left:10px;top:-11px;display:flex;align-items:center;gap:6px;background:var(--canvas);border:1px solid color-mix(in srgb,var(--gc) 55%,transparent);color:color-mix(in srgb,var(--gc) 75%,var(--ink));border-radius:999px;padding:1px 10px;font-size:11.5px;font-weight:600;letter-spacing:.02em;pointer-events:auto;cursor:grab;white-space:nowrap}
 .rs{position:absolute;right:-6px;bottom:-6px;width:13px;height:13px;border-radius:4px;background:var(--panel);border:2px solid var(--accent);pointer-events:auto;cursor:nwse-resize}
@@ -502,12 +514,13 @@ function avoidCards(e,p,q,initial){
   if(previewRoutes)return initial;
   const boxes=sc.items.filter(i=>!i.g).map(i=>({id:i.id,l:i.x-12,r:i.x+NW+12,t:i.y-12,b:i.y+NH+12}));
   const clear=(a,b,skip)=>!boxes.some(i=>i.id!==skip&&Math.max(a.x,b.x)>i.l&&Math.min(a.x,b.x)<i.r&&Math.max(a.y,b.y)>i.t&&Math.min(a.y,b.y)<i.b);
-  const stub=v=>({x:v.x+12*v.nx,y:v.y+12*v.ny});
+  // Keep the narrow escape route available when cards are close.
+  const stub=(v,len=12)=>({x:v.x+len*v.nx,y:v.y+len*v.ny});
   const start=stub(p),end=stub(q);
   if(!clear(p,start,e.f)||!clear(q,end,e.t))return initial;
   // Leave the return arrowhead clear of the card border, where space permits.
   if(p.nx===q.nx&&p.ny===q.ny&&p.x*p.nx+p.y*p.ny===q.x*q.nx+q.y*q.ny){
-    for(const offset of [28,42,16]){
+    for(const offset of [40,28,16]){
       const a={x:p.x+p.nx*offset,y:p.y+p.ny*offset};
       const b={x:q.x+q.nx*offset,y:q.y+q.ny*offset};
       if(clear(start,a)&&clear(a,b)&&clear(b,end)&&!laneCost(start,a)&&!laneCost(a,b)&&!laneCost(b,end))
@@ -529,7 +542,8 @@ function avoidCards(e,p,q,initial){
       const port=sidePt(rect(item(id)),side);
       if(clear(port,stub(port),id))ports.push(port);
     }
-    return ports.map(port=>({port,...stub(port),axis:port.nx?0:1}));
+    return ports.flatMap(port=>[38,12].filter(len=>clear(port,stub(port,len),id))
+      .map(len=>({port,...stub(port,len),axis:port.nx?0:1,penalty:(len===12?36:0)+laneCost(port,stub(port,len))})));
   }
   const sources=choices(e.f,p),targets=choices(e.t,q),all=[...sources,...targets];
   const X=sorted([...all.map(v=>v.x),...boxes.flatMap(i=>[i.l,i.r,i.l-14,i.r+14])]);
@@ -547,14 +561,14 @@ function avoidCards(e,p,q,initial){
     open.splice(lo,0,{x,y,axis,g,prev,pt,key,f,source:prev?prev.source:source});
   }
   const turn=68;
-  for(const s of sources)add(X.indexOf(s.x),Y.indexOf(s.y),s.axis,s.port===p?0:36,null,s.port);
+  for(const s of sources)add(X.indexOf(s.x),Y.indexOf(s.y),s.axis,(s.port===p?0:36)+s.penalty,null,s.port);
   let winner=null,limit=Infinity;
   while(open.length){
     const u=open.pop();
     if(u.f>=limit)break;
     if(cost.get(u.key)!==u.g)continue;
     for(const t of targets)if(u.pt.x===t.x&&u.pt.y===t.y){
-      const score=u.g+(t.axis===u.axis?0:turn)+(t.port===q?0:36);
+      const score=u.g+(t.axis===u.axis?0:turn)+(t.port===q?0:36)+t.penalty;
       if(score<limit){winner={u,port:t.port};limit=score}
     }
     for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){
@@ -578,7 +592,7 @@ function avoidCards(e,p,q,initial){
   return [...path,first].reverse().filter((v,k,a)=>!k||k===a.length-1||
     !((a[k-1].x===v.x&&v.x===a[k+1].x)||(a[k-1].y===v.y&&v.y===a[k+1].y)));
 }
-function ortho(e,p,q){const S=20,a={x:p.x+p.nx*S,y:p.y+p.ny*S},b={x:q.x+q.nx*S,y:q.y+q.ny*S},ph=p.nx!==0,qh=q.nx!==0,W=e.pts||[];
+function ortho(e,p,q){const S=e.pts?.length?20:38,a={x:p.x+p.nx*S,y:p.y+p.ny*S},b={x:q.x+q.nx*S,y:q.y+q.ny*S},ph=p.nx!==0,qh=q.nx!==0,W=e.pts||[];
   if(W.length){const P=[p,a],n=W.length;
     const rev=(a,b,c)=>{const x1=Math.sign(b.x-a.x),y1=Math.sign(b.y-a.y),x2=Math.sign(c.x-b.x),y2=Math.sign(c.y-b.y);return(x1&&x1===-x2&&!y1&&!y2)||(y1&&y1===-y2&&!x1&&!x2)};
     const pick=(v,next,prefH)=>{const prev=P[P.length-2],u=P[P.length-1],H={x:v.x,y:u.y},V={x:u.x,y:v.y};
@@ -602,7 +616,9 @@ function tidy(e){if(!isOrtho(e)||!e.pts)return;const g=geom(e);if(!g)return;cons
 function nearestLeg(id,w){const g=GE.get(id);if(!g)return 0;let best=0,bd=1e18;const P=g.P;
   for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k],L=dist(a,b)||1,t=Math.max(0,Math.min(1,((w.x-a.x)*(b.x-a.x)+(w.y-a.y)*(b.y-a.y))/(L*L))),d=Math.hypot(w.x-a.x-t*(b.x-a.x),w.y-a.y-t*(b.y-a.y));
     if(d<bd){bd=d;best=P[k].leg||0}}return best}
-function roundPath(P){let d=`M${P[0].x} ${P[0].y}`;for(let k=1;k<P.length-1;k++){const a=P[k-1],c=P[k],b=P[k+1],da=dist(a,c)||1,db=dist(c,b)||1,r=Math.min(10,da/2,db/2);
+function roundPath(P){let d=`M${P[0].x} ${P[0].y}`;for(let k=1;k<P.length-1;k++){const a=P[k-1],c=P[k],b=P[k+1],da=dist(a,c)||1,db=dist(c,b)||1,r=Math.min(14,da/2,db/2,
+    k===1?Math.max(4,da-20):Infinity,
+    k===P.length-2?Math.max(4,db-24):Infinity);
   d+=`L${c.x+(a.x-c.x)/da*r} ${c.y+(a.y-c.y)/da*r}Q${c.x} ${c.y} ${c.x+(b.x-c.x)/db*r} ${c.y+(b.y-c.y)/db*r}`}
   const l=P[P.length-1];return d+`L${l.x} ${l.y}`}
 function midOf(P){let h=plen(P)/2;for(let k=1;k<P.length;k++){const s=dist(P[k-1],P[k]);if(h<=s){const t=s?h/s:0;return{mx:P[k-1].x+(P[k].x-P[k-1].x)*t,my:P[k-1].y+(P[k].y-P[k-1].y)*t}}h-=s}return{mx:P[0].x,my:P[0].y}}
@@ -698,24 +714,31 @@ function renderLegend(){const ks=new Set(),cs=new Set();let fut=false;
   if(fut)h+=`<span><i style="--c:var(--future);border-style:dashed"></i>план</span>`;
   for(const c of ['ok','no','acc'])if(cs.has(c))h+=`<span><i class="ln" style="--c:var(--${c==='ok'?'prod':c==='no'?'danger':'accent'})"></i>связь: ${CN[c]}</span>`;
   $('#legend').innerHTML=h}
+function iconPicker(i){
+  const current=Object.hasOwn(IN,i.ic)?i.ic:'';
+  const face=k=>icon(k||i.k)+esc(IN[k]);
+  return `<details class="icons"><summary id="if-ic" aria-label="Иконка: ${esc(IN[current])}">${face(current)}</summary>
+    <div class="options">${Object.keys(IN).map(k=>`<button type="button" data-icon="${k}" aria-pressed="${current===k}">${face(k)}</button>`).join('')}</div></details>`;
+}
+const trash=`<button class="ib trash" data-act="del" title="Удалить" aria-label="Удалить"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M6 4V2h4v2M4 4l.6 10h6.8L12 4M7 7v4M9 7v4"/></svg></button>`;
 function renderInsp(){const p=$('#insp'),id=one();
   if(!sel.size||editing||(sel.size===1&&!inspOpen)){p.hidden=true;return}
   const opt=(m,v)=>Object.keys(m).map(k=>`<option value="${k}"${k===(v||'')?' selected':''}>${m[k]}</option>`).join('');let h='';
   if(!id){const ns=[...sel].filter(x=>item(x)).length;
-    h=`<h3>Выбрано: ${sel.size}</h3><div class="row">${ns?'<button class="btn" data-act="group">Объединить в контур</button>':''}<button class="btn dng" data-act="del">Удалить</button></div>`}
+    h=`<div class="insp-head"><h3>Выбрано: ${sel.size}</h3>${trash}</div><div class="row">${ns?'<button class="btn" data-act="group">Объединить в контур</button>':''}</div>`}
   else if(item(id)){const i=item(id);
-    h=`<h3>${i.g?'Контур':'Узел'}</h3><label>Название<input id="if-t" data-f="t" value="${esc(i.t)}"></label>`+
+    h=`<div class="insp-head"><h3>${i.g?'Контур':'Узел'}</h3>${trash}</div><label>Название<input id="if-t" data-f="t" value="${esc(i.t)}"></label>`+
       (i.g?`<label>Что это за граница<select id="if-k" data-f="k">${opt(GN,i.gk)}</select></label>`
-          :`<label>Подпись<input id="if-s" data-f="s" value="${esc(i.s||'')}"></label><label>Что это<select id="if-k" data-f="k">${opt(KN,i.k||'place')}</select></label><label>Иконка<select id="if-ic" data-f="ic">${opt(IN,i.ic)}</select></label>`)+
+          :`<label>Подпись<input id="if-s" data-f="s" value="${esc(i.s||'')}"></label><label>Что это<select id="if-k" data-f="k">${opt(KN,i.k||'place')}</select></label><div class="icons">Иконка${iconPicker(i)}</div>`)+
       `<label>Заметка — на схеме не видна, агенту уходит<textarea id="if-n" data-f="n" placeholder="Почему так, что учесть">${esc(i.n||'')}</textarea></label>
-      <div class="row">${i.dive?`<button class="btn" data-doc="${i.dive}" data-dive="1">Открыть схему ↘</button>`:''}<button class="btn dng" data-act="del">Удалить</button></div>`}
+      <div class="row">${i.dive?`<button class="btn" data-doc="${i.dive}" data-dive="1">Открыть схему ↘</button>`:''}</div>`}
   else if(edge(id)){const e=edge(id);
-    h=`<h3>Связь</h3><div class="ns" style="white-space:normal">${esc(nm(e.f))} → ${esc(nm(e.t))}</div>
+    h=`<div class="insp-head"><h3>Связь</h3>${trash}</div><div class="ns" style="white-space:normal">${esc(nm(e.f))} → ${esc(nm(e.t))}</div>
       <label>Текст на линии<input id="if-l" data-f="l" value="${esc(e.l)}" placeholder="что происходит"></label>
       <label>Смысл<select id="if-c" data-f="c">${opt(CN,e.c)}</select></label>
       <label>Форма линии<select id="if-sh" data-f="sh">${opt(SH,e.sh)}</select></label>
       <label>Заметка — агенту уходит<textarea id="if-n" data-f="n" placeholder="Почему так, что учесть">${esc(e.n||'')}</textarea></label>
-      <div class="row">${e.pts||e.fo!=null||e.to!=null?'<button class="btn" data-act="unbend">Сбросить форму</button>':''}<button class="btn dng" data-act="del">Удалить</button></div>`}
+      <div class="row">${e.pts||e.fo!=null||e.to!=null?'<button class="btn" data-act="unbend">Сбросить форму</button>':''}</div>`}
   p.innerHTML=h;p.hidden=!h;placeInsp()}
 function placeInsp(){const p=$('#insp');if(p.hidden)return;const S=$('#stage').getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const id of sel){const i=item(id),g=GE.get(id),r=i?rect(i):g?{x:g.mx,y:g.my-14,w:0,h:28}:null;if(!r)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.x+r.w);y1=Math.max(y1,r.y+r.h)}
@@ -933,12 +956,29 @@ function del(){if(!sel.size)return;const ops=[],ids=[...sel];
 function addEdge(f,t){if(f===t||sc.edges.some(e=>e.f===f&&e.t===t))return renderCanvas();
   const id=f+'>'+t+'#'+(++seqN);sc.edges.push({id,f,t,l:''});sel=new Set([id]);
   commitOps([op(`<b>add</b>    связь ${qt(nm(f))} → ${qt(nm(t))}`,`«${nm(f)}» теперь ходит в «${nm(t)}»`)])}
+$('#insp').addEventListener('click',ev=>{
+  const btn=ev.target.closest('[data-icon]'),i=item(one());
+  if(!btn||!i||i.g)return;
+  btn.closest('details').open=false;
+  if(btn.dataset.icon!==(i.ic||'')){i.ic=btn.dataset.icon;commitOps([],`сменил иконку ${qt(i.t)}`)}
+  $('#if-ic')?.focus();placeInsp();
+});
+$('#insp').addEventListener('keydown',ev=>{
+  const menu=ev.target.closest('details.icons');
+  if(!menu)return;
+  ev.stopPropagation();
+  if(ev.key==='Escape'){menu.open=false;menu.querySelector('summary').focus()}
+  if(['ArrowDown','ArrowUp'].includes(ev.key)){
+    ev.preventDefault();menu.open=true;
+    const buttons=[...menu.querySelectorAll('button')],idx=buttons.indexOf(ev.target);
+    buttons[idx<0?0:(idx+(ev.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus();
+  }
+});
 $('#insp').addEventListener('change',ev=>{const f=ev.target.dataset.f,id=one();if(!f||!id)return;const v=ev.target.value.trim(),i=item(id),e=edge(id);
   if(i){if(f==='t'){if(v&&v!==i.t){const o=i.t;i.t=v;commitOps([op(`<b>rename</b> ${qt(o)} → ${qt(v)}`,`«${o}» теперь называется «${v}»`)])}}
     else if(f==='s'){if(v!==(i.s||'')){i.s=v;commitOps([op(`<b>edit</b>   подпись ${qt(i.t)}: ${v?qt(v):'убрана'}`,v?`уточнение к «${i.t}»: ${v}`:`у «${i.t}» убрано уточнение`)])}}
     else if(f==='k'){const key=i.g?'gk':'k',M=i.g?GN:KN,o=i[key]||'place';if(v!==o){i[key]=v;
       commitOps([op(`<b>type</b>   ${qt(i.t)}: ${M[o]} → ${M[v]}`,i.g?`граница «${i.t}» теперь «${M[v]}»${v==='future'?': всё внутри становится планом':''}`:`«${i.t}» теперь ${M[v]}`)])}}
-    else if(f==='ic'){if(v!==(i.ic||'')){i.ic=v;commitOps([],`сменил иконку ${qt(i.t)}`)}}
     else if(f==='n'){if(v!==(i.n||'')){i.n=v;commitOps([op(`<b>note</b>   ${qt(i.t)}: ${v?esc(v):'заметка убрана'}`,v?`пояснение к «${i.t}»: ${v}`:`пояснение к «${i.t}» снято`)])}}}
   else if(e){if(f==='l'){if(v!==e.l){const o=e.l;e.l=v;commitOps([labelOp(e,o)])}}
     else if(f==='sh'){if(v!==(e.sh||'')){e.sh=v;commitOps([],`сменил форму линии ${qt(nm(e.f))} → ${qt(nm(e.t))}`)}}

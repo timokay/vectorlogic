@@ -1,0 +1,34 @@
+const {chromium}=require('playwright'),fs=require('fs'),assert=require('node:assert/strict');
+const core=require('../extension/lib/host-core.cjs');
+// Run from the repository root with Playwright and its Chromium installed.
+(async()=>{
+const browser=await chromium.launch();
+const p=await browser.newPage({viewport:{width:1250,height:850},reducedMotion:'reduce'});
+p.on('pageerror',err=>{console.error(err);process.exitCode=1});
+const html=fs.readFileSync('extension/media/canvas.html','utf8').replace(/\{\{NONCE\}\}/g,'test').replace('{{CSP}}',"default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-test'; img-src data:").replace('<body>','<body><script nonce="test">window.log=[];window.acquireVsCodeApi=()=>({postMessage:m=>window.log.push(m)})</script>');
+await p.setContent(html);
+const md=fs.readFileSync('examples/stress/vectorlogic-stress.md','utf8');
+const data=core.readScenes(md,'',md);
+await p.evaluate(m=>window.postMessage(m,'*'),{type:'doc',name:'stress',...data});
+await p.waitForSelector('.node');
+await p.waitForFunction(()=>view.k<1);
+const open=async id=>p.evaluate(id=>document.querySelector('[data-more="'+id+'"]').click(),id);
+await open('Мессенджер');
+assert.equal(await p.locator('#if-ic svg').count(),1);
+assert.equal(await p.locator('.options button svg').count(),7);
+assert.equal(await p.locator('.insp-head .trash').count(),1);
+assert(await p.locator('.g-zone').first().evaluate(n=>getComputedStyle(n).backgroundColor!=='rgba(0, 0, 0, 0)'));
+await p.click('#if-ic');
+await p.click('[data-icon="cloud"]');
+await p.waitForFunction(()=>item('Мессенджер').ic==='cloud');
+assert.equal(await p.textContent('#if-ic'),'облако');
+await p.click('#if-ic');
+await p.click('[data-icon=""]');
+await p.waitForFunction(()=>!item('Мессенджер').ic);
+await p.click('.insp-head .trash');
+await p.waitForFunction(()=>!item('Мессенджер'));
+await p.click('#undo');
+await p.waitForFunction(()=>!!item('Мессенджер'));
+console.log('PASS inspector');
+await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});
