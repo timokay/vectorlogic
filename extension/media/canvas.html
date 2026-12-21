@@ -146,6 +146,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .nic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .tx{min-width:0;flex:1}
 .nt{font-weight:600;font-size:13px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node .nt{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .ns{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .k-actor{--nb:var(--ink)}
 .k-ext{background:var(--canvas)}
@@ -211,7 +212,9 @@ button,select,input,textarea{font:inherit;color:inherit}
 #tok{fill:var(--accent);stroke:var(--panel);stroke-width:2.5}
 #tokh{fill:var(--accent);opacity:.22}
 .node,.grp,.eg{transition:opacity .25s,box-shadow .2s}
-.running .node:not(.lit),.running .grp,.running .eg:not(.lit):not(.done){opacity:.2}
+.running .node:not(.lit):not(.onroute),.running .grp,.running .eg:not(.lit):not(.done):not(.onroute){opacity:.16}
+.running .eg.onroute{--ec:var(--accent)}
+.running .node.onroute{border-color:var(--accent)}
 
 /* журнал */
 .strip{display:flex;gap:16px;align-items:center;width:100%;border:0;border-top:1px solid var(--line);background:var(--panel);padding:6px 12px;font-size:12px;color:var(--mute);cursor:pointer;text-align:left}
@@ -392,13 +395,67 @@ function groupAt(cx,cy,skip){let best=null;for(const g of sc.items){if(!g.g||ski
 
 /* ---------- геометрия связей ---------- */
 function sidePt(r,s,o){o=o==null?.5:o;return s==='l'?{x:r.x,y:r.y+r.h*o,nx:-1,ny:0}:s==='r'?{x:r.x+r.w,y:r.y+r.h*o,nx:1,ny:0}:s==='t'?{x:r.x+r.w*o,y:r.y,nx:0,ny:-1}:{x:r.x+r.w*o,y:r.y+r.h,nx:0,ny:1}}
-function sidesOf(e,a,b){const dx=b.x+b.w/2-a.x-a.w/2,dy=b.y+b.h/2-a.y-a.h/2;let sa,sb;
-  if(Math.abs(dx)>Math.abs(dy)*1.2){sa=dx>0?'r':'l';sb=dx>0?'l':'r'}else{sa=dy>0?'b':'t';sb=dy>0?'t':'b'}return[e.fa||sa,e.ta||sb]}
-function computePorts(){PO=new Map();const G={};
-  for(const e of sc.edges){const A=item(e.f),B=item(e.t);if(!A||!B)continue;const ra=rect(A),rb=rect(B),[sa,sb]=sidesOf(e,ra,rb);
-    const add=(n,s,end,o,ot)=>{if(o!=null){PO.set(e.id+end,o);return}(G[n+'|'+s]=G[n+'|'+s]||[]).push({k:e.id+end,v:(s==='l'||s==='r')?ot.y+ot.h/2:ot.x+ot.w/2})};
-    add(A.id,sa,'f',e.fo,rb);add(B.id,sb,'t',e.to,ra)}
-  for(const k in G){const L=G[k].sort((a,b)=>a.v-b.v),n=L.length;L.forEach((x,i)=>PO.set(x.k,n===1?.5:.22+.56*i/(n-1)))}}
+let lanes, preferredSides, previewRoutes=false;
+function sidesOf(e,a,b){
+  if(preferredSides?.has(e))return preferredSides.get(e);
+  const dx=b.x+b.w/2-a.x-a.w/2,dy=b.y+b.h/2-a.y-a.h/2;
+  const horizontal=Math.abs(dx)>Math.abs(dy)*1.2;
+  return [e.fa||(horizontal?(dx>0?'r':'l'):(dy>0?'b':'t')),
+          e.ta||(horizontal?(dx>0?'l':'r'):(dy>0?'t':'b'))];
+}
+function computePorts(){
+  PO=new Map(); lanes=[new Map(),new Map()]; preferredSides=new Map();
+  const groups=new Map(), straight=new Set(), pairs=[];
+  for(const e of sc.edges){
+    const a=item(e.f),b=item(e.t);
+    if(!a||!b)continue;
+    const A=rect(a),B=rect(b),s=sidesOf(e,A,B);
+    const aligned=A.y+A.h/2===B.y+B.h/2 && A.x!==B.x;
+    if(aligned){straight.add(e.f+s[0]);straight.add(e.t+s[1])}
+    pairs.push({e,A,B,s,aligned});
+  }
+  for(const {e,A,B,s,aligned} of pairs){
+    if(isOrtho(e)&&!e.pts?.length&&!e.fa&&!e.ta&&e.fo==null&&e.to==null&&
+       B.y>A.y+A.h&&B.x>A.x+A.w&&straight.has(e.f+'r')){
+      const x=A.x+A.w/2,y=B.y+B.h/2;
+      if(!sc.items.some(i=>!i.g&&i.id!==e.f&&i.id!==e.t&&
+        ((i.x-12<x&&x<i.x+NW+12&&i.y-12<y&&i.y+NH+12>A.y+A.h)||
+         (i.y-12<y&&y<i.y+NH+12&&i.x-12<B.x&&i.x+NW+12>x)))){
+        s[0]='b';s[1]='l';preferredSides.set(e,s);
+      }
+    }
+    function add(id,side,end,fixed,other,own){
+      const key=id+'|'+side;
+      if(!groups.has(key))groups.set(key,[]);
+      const vertical=side==='l'||side==='r';
+      const delta=vertical?other.y+other.h/2-own.y-own.h/2:other.x+other.w/2-own.x-own.w/2;
+      groups.get(key).push({key:e.id+end,delta,fixed,main:aligned&&vertical,span:Math.abs(other.x-own.x)});
+    }
+    add(e.f,s[0],'f',e.fo,B,A);add(e.t,s[1],'t',e.to,A,B);
+  }
+  for(const group of groups.values()){
+    const used=group.filter(p=>p.fixed!=null).map(p=>p.fixed);
+    const free=group.filter(p=>p.fixed==null).sort((a,b)=>a.delta-b.delta);
+    const main=free.filter(p=>p.main).sort((a,b)=>a.span-b.span)[0];
+    const step=.72/Math.max(3,group.length+1);
+    for(const p of group)if(p.fixed!=null)PO.set(p.key,p.fixed);
+    for(const p of [main,...free.filter(p=>p!==main)].filter(Boolean)){
+      const target=main===p||free.length===1?.5:main?(p.delta<0?.26:.74):.18+.64*free.indexOf(p)/(free.length-1);
+      const candidates=[target];
+      for(let j=1;j<=group.length+1;j++)candidates.push(target-j*step,target+j*step);
+      const pos=candidates.find(v=>v>=.09&&v<=.91&&used.every(u=>Math.abs(u-v)>=step*.8))??target;
+      used.push(pos);PO.set(p.key,pos);
+    }
+  }
+}
+// Index occupied spans by direction and coordinate; perpendicular crossings are allowed.
+function laneCost(a,b,save=false){
+  const vertical=a.x===b.x,map=lanes[+vertical],key=vertical?a.x:a.y;
+  const u=vertical?a.y:a.x,v=vertical?b.y:b.x,lo=Math.min(u,v),hi=Math.max(u,v);
+  const spans=map.get(key)||[];
+  if(save){spans.push([lo,hi]);map.set(key,spans);return 0}
+  return spans.some(([l,h])=>lo<h&&hi>l)?1000+hi-lo:0;
+}
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function clean(P){const o=[];for(const p of P){const l=o[o.length-1];if(l&&dist(l,p)<.5)continue;
   const m=o[o.length-2];if(m&&l&&((Math.abs(m.x-l.x)<.5&&Math.abs(l.x-p.x)<.5)||(Math.abs(m.y-l.y)<.5&&Math.abs(l.y-p.y)<.5)))o[o.length-1]=p;else o.push(p)}return o}
@@ -407,17 +464,18 @@ function hits(P){let n=0;for(let k=1;k<P.length-2;k++){const u=P[k],v=P[k+1],x0=
 const plen=P=>{let s=0;for(let k=1;k<P.length;k++)s+=dist(P[k-1],P[k]);return s};
 // Exclude endpoint cards only for the short port stubs.
 function avoidCards(e,p,q,initial){
+  if(previewRoutes)return initial;
   const boxes=sc.items.filter(i=>!i.g).map(i=>({id:i.id,l:i.x-12,r:i.x+NW+12,t:i.y-12,b:i.y+NH+12}));
   const clear=(a,b,skip)=>!boxes.some(i=>i.id!==skip&&Math.max(a.x,b.x)>i.l&&Math.min(a.x,b.x)<i.r&&Math.max(a.y,b.y)>i.t&&Math.min(a.y,b.y)<i.b);
   const stub=v=>({x:v.x+12*v.nx,y:v.y+12*v.ny});
   const start=stub(p),end=stub(q);
   if(!clear(p,start,e.f)||!clear(q,end,e.t))return initial;
   const core=[start,...initial.slice(1,-1),end];
-  if(core.slice(1).every((b,k)=>clear(core[k],b)))return initial;
+  if(core.slice(1).every((b,k)=>clear(core[k],b)&&!laneCost(core[k],b)))return initial;
   // A* over obstacle boundaries. Arrival axis determines the turn penalty.
   const sorted=a=>[...new Set(a)].sort((a,b)=>a-b);
-  const X=sorted([start.x,end.x,...boxes.flatMap(i=>[i.l,i.r])]);
-  const Y=sorted([start.y,end.y,...boxes.flatMap(i=>[i.t,i.b])]);
+  const X=sorted([start.x,end.x,...boxes.flatMap(i=>[i.l,i.r,i.l-14,i.r+14])]);
+  const Y=sorted([start.y,end.y,...boxes.flatMap(i=>[i.t,i.b,i.t-14,i.b+14])]);
   const open=[],cost=new Map();
   function add(x,y,axis,g,prev){
     const key=(y*X.length+x)*2+axis;
@@ -441,7 +499,7 @@ function avoidCards(e,p,q,initial){
       const x=u.x+dx,y=u.y+dy,axis=dx?0:1;
       if(x<0||y<0||x>=X.length||y>=Y.length)continue;
       const v={x:X[x],y:Y[y]};
-      if(clear(u.pt,v))add(x,y,axis,u.g+dist(u.pt,v)+(axis===u.axis?0:32),u);
+      if(clear(u.pt,v))add(x,y,axis,u.g+dist(u.pt,v)+laneCost(u.pt,v)+(axis===u.axis?0:32),u);
     }
   }
   return initial;
@@ -476,7 +534,7 @@ function roundPath(P){let d=`M${P[0].x} ${P[0].y}`;for(let k=1;k<P.length-1;k++)
 function midOf(P){let h=plen(P)/2;for(let k=1;k<P.length;k++){const s=dist(P[k-1],P[k]);if(h<=s){const t=s?h/s:0;return{mx:P[k-1].x+(P[k].x-P[k-1].x)*t,my:P[k-1].y+(P[k].y-P[k-1].y)*t}}h-=s}return{mx:P[0].x,my:P[0].y}}
 function geom(e){const A=item(e.f),B=item(e.t);if(!A||!B)return null;const a=rect(A),b=rect(B);
   const [sa,sb]=sidesOf(e,a,b),p=sidePt(a,sa,PO.get(e.id+'f')),q=sidePt(b,sb,PO.get(e.id+'t'));
-  if((e.sh||st.lines)==='o'){const P=ortho(e,p,q);return Object.assign({d:roundPath(P),p,q,P,mids:midsOf(P)},midOf(P))}
+  if((e.sh||st.lines)==='o'){const P=ortho(e,p,q);for(let j=1;j<P.length;j++)laneCost(P[j-1],P[j],true);return Object.assign({d:roundPath(P),p,q,P,mids:midsOf(P)},midOf(P))}
   const W=e.pts||[],pts=[p,...W,q],n=pts.length,P=pts.map((x,i)=>({x:x.x,y:x.y,leg:Math.max(0,i-1)}));
   const tan=i=>{if(i===0)return{x:p.nx,y:p.ny};if(i===n-1)return{x:-q.nx,y:-q.ny};const L=dist(pts[i-1],pts[i+1])||1;return{x:(pts[i+1].x-pts[i-1].x)/L,y:(pts[i+1].y-pts[i-1].y)/L}};
   let d=`M${p.x} ${p.y}`;for(let i=0;i<n-1;i++){const A=pts[i],B=pts[i+1],o=Math.max(16,Math.min(200,dist(A,B)*.4)),ta=tan(i),tb=tan(i+1);d+=`C${A.x+ta.x*o} ${A.y+ta.y*o} ${B.x-tb.x*o} ${B.y-tb.y*o} ${B.x} ${B.y}`}
@@ -487,24 +545,58 @@ function geom(e){const A=item(e.f),B=item(e.t);if(!A||!B)return null;const a=rec
 /* ---------- отрисовка ---------- */
 function applyView(){ $('#world').style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`;
   const s=$('#stage').style;let gs=22*view.k;while(gs<18)gs*=2;s.backgroundSize=`${gs}px ${gs}px`;s.backgroundPosition=`${view.x}px ${view.y}px`;$('#pct').textContent=Math.round(view.k*100)+'%';placeInsp()}
+// Place captions along their own path. Measure text in SVG coordinates once per render.
+function placeCaptions(){
+  const blocked=sc.items.map(i=>({x:i.x,y:i.y,w:i.g?Math.min(i.w,230):NW,h:i.g?24:NH}));
+  for(const node of document.querySelectorAll('.plays')){
+    const i=item(node.parentElement.dataset.id);
+    blocked.push({x:i.x,y:i.y-node.offsetHeight-5,w:node.offsetWidth,h:node.offsetHeight+5});
+  }
+  const texts=[...document.querySelectorAll('#edges text')].map(t=>[t,t.getComputedTextLength()+10]);
+  for(const [t,w] of texts){
+    const g=GE.get(t.parentElement.dataset.eid);
+    if(!g||!isOrtho(edge(t.parentElement.dataset.eid)))continue;
+    const points=[[g.mx,g.my]];
+    for(let k=1;k<g.P.length;k++){
+      const a=g.P[k-1],b=g.P[k];
+      for(const f of [.5,.25,.75,.1,.9])points.push([a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f]);
+    }
+    const hit=([x,y])=>blocked.some(b=>x+w/2>b.x&&x-w/2<b.x+b.w&&y+10>b.y&&y-10<b.y+b.h);
+    let chosen=points.find(p=>!hit(p));
+    if(!chosen){
+      for(const d of [14,28,42,56,70]){
+        chosen=points.flatMap(([x,y])=>[[x,y-d],[x,y+d],[x-d,y],[x+d,y]]).find(p=>!hit(p));
+        if(chosen)break;
+      }
+    }
+    const [x,y]=chosen||points[0];
+    t.setAttribute('x',x);t.setAttribute('y',y+3.5);
+    blocked.push({x:x-w/2,y:y-10,w,h:20});
+  }
+}
+let lastGeometry=null;
 function renderCanvas(){
-  computePorts();GE=new Map();
+  previewRoutes=!!(drag&&drag.moved>3);
+  const signature=JSON.stringify([previewRoutes,sc.items.map(i=>[i.id,i.x,i.y,i.w,i.h]),sc.edges,st.lines]);
+  const reuse=signature===lastGeometry;
+  if(!reuse){computePorts();GE=new Map();lastGeometry=signature}
   let g='',n='',e='',hd='';const runs=SCENES[sceneOf()].runs,o=one(),sn=o&&item(o)&&!item(o).g?o:null,se=o?edge(o):null;
   for(const i of sc.items){const s=sel.has(i.id),ed=editing===i.id;
     if(i.g){g+=`<div class="grp g-${i.gk}${s?' sel':''}" style="left:${i.x}px;top:${i.y}px;width:${i.w}px;height:${i.h}px">
       <div class="gt" data-gid="${i.id}"${i.n?` title="${esc(i.n)}"`:''}>${ed?`<input class="ren" id="ren" value="${esc(i.t)}" style="width:${Math.max(130,i.t.length*8)}px">`:esc(i.t)}${i.dive?`<button class="dive" data-doc="${i.dive}" title="Открыть детальную схему">внутрь ↘</button>`:''}<button class="more" data-more="${i.id}" title="Свойства и заметка">⋯</button></div>${s&&sel.size===1?`<span class="rs" data-rs="${i.id}"></span>`:''}</div>`}
     else{const pl=runs.map((r,ri)=>r.seq[0]===i.id?`<button class="play" data-run="${ri}" title="Запустить сценарий">▶ ${esc(r.t)}</button>`:'').join('');
       n+=`<div class="node k-${i.k||'place'}${inFuture(i)?' planned':''}${s?' sel':''}${se&&(se.f===i.id||se.t===i.id)?' noh':''}" data-id="${i.id}" style="left:${i.x}px;top:${i.y}px;width:${NW}px;height:${NH}px"${i.n?` title="${esc(i.n)}"`:''}>
-        <span class="nic">${icon(i.ic||i.k)}</span><div class="tx">${ed?`<input class="ren" id="ren" value="${esc(i.t)}">`:`<div class="nt">${esc(i.t)}</div>`}${i.s?`<div class="ns">${esc(i.s)}</div>`:''}</div>
+        <span class="nic">${icon(i.ic||i.k)}</span><div class="tx" title="${esc(i.t+(i.s?' · '+i.s:''))}">${ed?`<input class="ren" id="ren" value="${esc(i.t)}">`:`<div class="nt">${esc(i.t)}</div>`}${i.s?`<div class="ns">${esc(i.s)}</div>`:''}</div>
         ${i.dive?`<button class="dive" data-doc="${i.dive}" title="Открыть детальную схему">↘</button>`:''}${i.n?'<span class="ndot"></span>':''}${pl?`<div class="plays">${pl}</div>`:''}<button class="more" data-more="${i.id}" title="Свойства и заметка">⋯</button><span class="handle" data-h="${i.id}"></span></div>`}
   }
-  for(const ed of sc.edges){const q=geom(ed);if(!q)continue;GE.set(ed.id,q);const A=item(ed.f),B=item(ed.t);
+  for(const ed of sc.edges){const q=reuse?GE.get(ed.id):geom(ed);if(!q)continue;GE.set(ed.id,q);const A=item(ed.f),B=item(ed.t);
     const pl=inFuture(A)||inFuture(B),s=sel.has(ed.id),rel=sn&&(ed.f===sn||ed.t===sn),mk=s||rel?'arrS':pl?'arrP':ed.c==='ok'?'arrOk':ed.c==='no'?'arrNo':ed.c==='acc'?'arrS':'arr';
     e+=`<g class="eg${pl?' planned':''}${ed.c?' c-'+ed.c:''}${s?' sel':''}${rel?' rel':''}${sn&&!rel?' dimd':''}" data-eid="${esc(ed.id)}"><path class="eh" d="${q.d}"/><path class="ev" d="${q.d}" ${ed.und?'':`marker-end="url(#${mk})"`} ${ed.bi?`marker-start="url(#${mk})"`:''}/>${ed.l&&editing!=='e:'+ed.id?`<text x="${q.mx}" y="${q.my+(s?-9:3.5)}">${esc(ed.l)}</text>`:''}</g>`;
     if(s&&sel.size===1)hd+=`${(isOrtho(ed)?[]:ed.pts||[]).map((w,i)=>`<circle class="wp" data-wi="${i}" cx="${w.x}" cy="${w.y}" r="5.5"/>`).join('')}<circle class="ep" data-ep="f" cx="${q.p.x}" cy="${q.p.y}" r="5.5"/><circle class="ep" data-ep="t" cx="${q.q.x}" cy="${q.q.y}" r="5.5"/>`;
     if(s&&sel.size===1&&editing!=='e:'+ed.id)n+=`<button class="more em" data-more="${esc(ed.id)}" title="Свойства и заметка" style="left:${q.mx+9}px;top:${q.my-27}px">⋯</button>`;
     if(editing==='e:'+ed.id)n+=`<input class="ren elab" id="ren" value="${esc(ed.l)}" placeholder="что происходит" style="left:${q.mx-75}px;top:${q.my-12}px">`}
   $('#groups').innerHTML=g;$('#nodes').innerHTML=n;$('#edges').innerHTML=e;$('#handles').innerHTML=hd;
+  if(!previewRoutes)placeCaptions();
   $('#tmp').setAttribute('d',tmp?`M${tmp.x1} ${tmp.y1}L${tmp.x2} ${tmp.y2}`:'');
   const r=$('#ren');if(r){r.focus();r.select();
     r.onkeydown=ev=>{if(ev.key==='Enter')endRename(r.value);else if(ev.key==='Escape')endRename(null);ev.stopPropagation()};
@@ -655,8 +747,16 @@ function openDoc(id,push){const d=DOCS.find(x=>x.id===id);if(!d)return;if(push)b
 function switchScene(j){const d=DOCS.find(x=>x.id===docId);if(j===d.cur)return;if(st)st.view={...view};st=null;d.cur=j;blkOpen=false;openDoc(docId)}
 function fit(){const S=$('#stage').getBoundingClientRect();if(!S.width)return;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const i of sc.items){const r=rect(i);x0=Math.min(x0,r.x);y0=Math.min(y0,r.y-26);x1=Math.max(x1,r.x+r.w);y1=Math.max(y1,r.y+r.h)}
+  for(const g of GE.values())for(const p of g.P){
+    x0=Math.min(x0,p.x-8);y0=Math.min(y0,p.y-8);x1=Math.max(x1,p.x+8);y1=Math.max(y1,p.y+8)
+  }
+  for(const t of document.querySelectorAll('#edges text')){
+    const b=t.getBBox();
+    x0=Math.min(x0,b.x-6);x1=Math.max(x1,b.x+b.width+6);
+    y0=Math.min(y0,b.y-6);y1=Math.max(y1,b.y+b.height+6);
+  }
   if(x0>x1){x0=0;y0=0;x1=600;y1=400}
-  const L=16,T=64,R=16,B=54,k=Math.min((S.width-L-R)/(x1-x0),(S.height-T-B)/(y1-y0),1.4);
+  const L=16,T=Math.max(64,$('.fl.tl').offsetHeight+18),R=16,B=54,k=Math.max(.02,Math.min((S.width-L-R)/(x1-x0),(S.height-T-B)/(y1-y0),1.4));
   view.k=k;view.x=L+(S.width-L-R-(x1-x0)*k)/2-x0*k;view.y=T+(S.height-T-B-(y1-y0)*k)/2-y0*k;applyView()}
 function zoomBy(f,px,py){const S=$('#stage').getBoundingClientRect();px=px==null?S.width/2:px;py=py==null?S.height/2:py;
   const k=Math.max(.2,Math.min(2.4,view.k*f));view.x=px-(px-view.x)*k/view.k;view.y=py-(py-view.y)*k/view.k;view.k=k;applyView()}
@@ -848,6 +948,13 @@ function paintFlow(){const W=$('#world'),cap=$('#cap'),run=$('#run');
   const pl=!!(flow&&flow.playing);if(run.dataset.s!==String(pl)){run.dataset.s=String(pl);run.title=pl?'Пауза':'Запустить сценарий';run.innerHTML=pl?'<svg viewBox="0 0 16 16"><path style="fill:currentColor;stroke:none" d="M4 3h3v10H4zM9 3h3v10H9z"/></svg>':'<svg viewBox="0 0 16 16"><path style="fill:currentColor;stroke:none" d="M5 2.8v10.4L13 8z"/></svg>'}
   if(!flow){W.classList.remove('running');cap.hidden=true;return}
   W.classList.add('running');const s=flow.seq,n=s.length-1;
+  const activeNodes=new Set(s),activeEdges=new Set();
+  for(let j=1;j<s.length;j++){
+    const step=findEdge(s[j-1],s[j]);
+    if(step)activeEdges.add(step.e.id);
+  }
+  for(const node of W.querySelectorAll('.node'))node.classList.toggle('onroute',activeNodes.has(node.dataset.id));
+  for(const line of W.querySelectorAll('.eg'))line.classList.toggle('onroute',activeEdges.has(line.dataset.eid));
   for(let k=0;k<=flow.i;k++){const el=document.querySelector(`.node[data-id="${s[k]}"]`);if(el){el.classList.add('lit');if(k===flow.i)el.classList.add(flow.stuck?'stuck':'here')}
     if(k<flow.i){const f=findEdge(s[k],s[k+1]);if(f){const g=document.querySelector(`.eg[data-eid="${CSS.escape(f.e.id)}"]`);if(g)g.classList.add('done')}}}
   let t;if(flow.stuck)t=`Поток встал: из «${nm(s[flow.i])}» нет пути в «${item(s[flow.i+1])?nm(s[flow.i+1]):'удалённый узел'}»`;
@@ -919,21 +1026,21 @@ window.addEventListener('resize',()=>{if(st&&sceneOf()&&!st.view)fit()});
       }
       return o;
     });
-    place(items, edges, L);
+    place(items, edges, L, model.runs);
     return { items, edges, runs: (model.runs || []).map((r) => ({ t: r.title, seq: r.seq.slice() })) };
   }
 
   const rectOf = (i) => (i.g ? { x: i.x, y: i.y, w: i.w, h: i.h } : { x: i.x, y: i.y, w: NW, h: NH });
   const placed = (i) => Number.isFinite(i.x) && Number.isFinite(i.y) && (!i.g || (Number.isFinite(i.w) && Number.isFinite(i.h)));
 
-  function place(items, edges, L) {
+  function place(items, edges, L, runs) {
     for (const i of items) {
       const c = i.g ? L.groups[i.t] : L.nodes[i.t];
       if (Array.isArray(c) && c.length >= (i.g ? 4 : 2) && c.every(Number.isFinite)) { [i.x, i.y] = c; if (i.g) { i.w = c[2]; i.h = c[3]; } }
     }
     const missing = items.filter((i) => !placed(i));
     if (!missing.length) return;
-    if (missing.length === items.length) return autoLayout(items, edges);
+    if (missing.length === items.length) return autoLayout(items, edges, runs);
     // Часть объектов новая: ставим их рядом с уже разложенными и растягиваем контуры.
     const kids = (p) => items.filter((i) => (i.p || null) === p);
     const bbox = (list) => {
@@ -965,58 +1072,126 @@ window.addEventListener('resize',()=>{if(st&&sceneOf()&&!st.view)fit()});
     }
   }
 
-  // Раскладка с нуля: слева направо по ходу связей, контуры обнимают своё содержимое.
-  function autoLayout(items, edges) {
-    const byId = Object.fromEntries(items.map((i) => [i.id, i]));
-    const nodes = items.filter((i) => !i.g);
-    const rank = Object.fromEntries(nodes.map((n) => [n.id, 0]));
-    const cap = Math.min(12, nodes.length);
-    for (let it = 0; it < cap; it++) {
-      let changed = false;
-      for (const e of edges) {
-        if (e.und || !(e.f in rank) || !(e.t in rank) || e.f === e.t) continue;
-        if (rank[e.t] < rank[e.f] + 1 && rank[e.f] + 1 <= cap) { rank[e.t] = rank[e.f] + 1; changed = true; }
-      }
-      if (!changed) break;
+  // Pack children locally. Project long scenario steps to the siblings that contain them.
+  function autoLayout(items, edges, runs = []) {
+    const byId = new Map(items.map(i => [i.id, i]));
+    const children = new Map();
+    for (const i of items) {
+      const key = i.p || null;
+      if (!children.has(key)) children.set(key, []);
+      children.get(key).push(i);
     }
-    const kids = (p) => items.filter((i) => (i.p || null) === p);
-    const rankOf = (i) => {
-      if (!i.g) return rank[i.id];
-      const inner = kids(i.id).map(rankOf).filter(Number.isFinite);
-      return inner.length ? Math.min(...inner) : 0;
-    };
-    const PAD = 24, TOP = 44, GX = 64, GY = 34;
-    const measure = (parent) => {
-      const cols = new Map();
-      for (const c of kids(parent)) {
-        if (c.g) Object.assign(c, measure(c.id));
-        const r = rankOf(c);
-        if (!cols.has(r)) cols.set(r, []);
-        cols.get(r).push(c);
+    const starts = new Map();
+    for (const r of runs) starts.set(r.seq[0], (starts.get(r.seq[0]) || 0) + 1);
+    const width = i => i.g ? i.w : NW;
+    const height = i => i.g ? i.h : NH;
+    const head = i => i.g ? 0 : (starts.get(i.id) || 0) * 24;
+    function pack(parent) {
+      const list = children.get(parent) || [];
+      const links = new Map(list.map(i => [i, new Map()]));
+      const incoming = new Map(list.map(i => [i, 0]));
+      function owner(id) {
+        let i = byId.get(id);
+        while (i && (i.p || null) !== parent) i = byId.get(i.p);
+        return i;
       }
-      let x = 0, h = 0;
-      for (const r of [...cols.keys()].sort((a, b) => a - b)) {
-        let y = 0, w = 0;
-        for (const c of cols.get(r)) {
-          const cw = c.g ? c.w : NW, ch = c.g ? c.h : NH;
-          c._rx = x; c._ry = y + (c.g ? 14 : 0);
-          y += ch + GY + (c.g ? 14 : 0); w = Math.max(w, cw);
+      function add(a, b, weight) {
+        const u = owner(a), v = owner(b);
+        if (!u || !v || u === v) return;
+        links.get(u).set(v, (links.get(u).get(v) || 0) + weight);
+        incoming.set(v, incoming.get(v) + weight);
+      }
+      for (const e of edges) add(e.f, e.t, 1);
+      for (const r of runs) for (let k = 1; k < r.seq.length; k++) add(r.seq[k-1], r.seq[k], 4);
+      for (const i of list) if (i.g) {
+        const size = pack(i.id);
+        i.w = Math.max(240, size.w + 56);
+        i.h = Math.max(110, size.h + 76);
+      }
+
+      // Follow the most frequent next step. A visited set also bounds cycles and returns.
+      const neighbours = new Map(list.map(i => [i, new Set()]));
+      for (const [a, out] of links) for (const b of out.keys()) {
+        neighbours.get(a).add(b);
+        neighbours.get(b).add(a);
+      }
+      const component = new Map();
+      for (const root of list) {
+        if (component.has(root)) continue;
+        const queue = new Set([root]);
+        for (const i of queue) {
+          component.set(i, neighbours.get(i).size ? root : null);
+          for (const j of neighbours.get(i)) queue.add(j);
         }
-        x += w + GX; h = Math.max(h, y - GY);
       }
-      const inner = { w: Math.max(0, x - GX), h: Math.max(0, h) };
-      return parent === null ? inner : { w: Math.max(240, inner.w + PAD * 2), h: Math.max(110, inner.h + TOP + PAD) };
-    };
-    measure(null);
-    const absolutize = (parent, ox, oy) => {
-      for (const c of kids(parent)) {
-        c.x = Math.round(ox + c._rx); c.y = Math.round(oy + c._ry);
-        delete c._rx; delete c._ry;
-        if (c.g) absolutize(c.id, c.x + PAD, c.y + TOP);
+      const left = new Set(list), order = [];
+      let prev;
+      while (left.size) {
+        let next, best = -Infinity;
+        for (const i of left) {
+          const forward = links.get(prev)?.get(i) || 0;
+          const reverse = links.get(i).get(prev) || 0;
+          const score = (prev && component.get(i) === component.get(prev) ? 100000 : 0) + forward * 100 + reverse * 10 + links.get(i).size - incoming.get(i);
+          if (score > best) { next = i; best = score; }
+        }
+        order.push(next);
+        left.delete(next);
+        prev = next;
       }
-    };
-    absolutize(null, 40, 60);
-    void byId;
+      const gap = i => links.get(i).size >= 3 ? 92 : 60;
+      // Try several shelf widths. Use a serpentine walk for consecutive rows.
+      function plan(limit) {
+        const rows = [];
+        for (const i of order) {
+          let row = rows.at(-1);
+          if (!row || (!parent && component.get(i) !== component.get(row.items[0])) || row.w + gap(row.items.at(-1)) + width(i) > limit) {
+            row = { items: [], w: 0, h: 0, top: 0 };
+            rows.push(row);
+          }
+          if (row.items.length) row.w += gap(row.items.at(-1));
+          row.items.push(i);
+          row.w += width(i);
+          row.h = Math.max(row.h, height(i));
+          row.top = Math.max(row.top, head(i));
+        }
+        const w = Math.max(0, ...rows.map(r => r.w)), points = new Map();
+        let h = 0;
+        for (const [j, row] of rows.entries()) {
+          h += row.top + (j ? 48 : 0);
+          let x = j % 2 ? w : 0;
+          for (const i of row.items) {
+            points.set(i, { x: j % 2 ? x - width(i) : x, y: h + Math.round((row.h-height(i))/2) });
+            x += (j % 2 ? -1 : 1) * (width(i) + gap(i));
+          }
+          h += row.h;
+        }
+        let cost = 0, weights = 0;
+        for (const [a, out] of links) for (const [b, weight] of out) {
+          const p = points.get(a), q = points.get(b);
+          cost += weight * (Math.abs(p.x-q.x) + Math.abs(p.y-q.y));
+          weights += weight;
+        }
+        const ratio = parent ? 1.65 : 1.8;
+        return { w, h, points, score: Math.max(w, ratio*h) + 0.35*cost/Math.max(1, weights) };
+      }
+      const widest = Math.max(0, ...list.map(width));
+      const total = list.reduce((s,i) => s + width(i) + gap(i), 0);
+      let best = plan(total);
+      for (let k = 0; k < 16 && (list.length > 3 || list.some(i => i.g) || parent); k++) {
+        const trial = plan(widest + (total-widest)*k/16);
+        if (trial.score < best.score) best = trial;
+      }
+      for (const [i, p] of best.points) Object.assign(i, p);
+      return best;
+    }
+    pack(null);
+    function offset(parent, x, y) {
+      for (const i of children.get(parent) || []) {
+        i.x += x; i.y += y;
+        if (i.g) offset(i.id, i.x + 28, i.y + 48);
+      }
+    }
+    offset(null, 40, 60);
   }
 
   /** Делает названия уникальными: повторам дописывает номер. Возвращает true, если что-то переименовал. */
@@ -1071,7 +1246,7 @@ window.addEventListener('resize',()=>{if(st&&sceneOf()&&!st.view)fit()});
     return { model, layout };
   }
 
-  const api = { toInternal, toModel, dedupe, NW, NH };
+  const api = { toInternal, toModel, dedupe, autoLayout, NW, NH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.VLConvert = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1092,6 +1267,24 @@ window.addEventListener('resize',()=>{if(st&&sceneOf()&&!st.view)fit()});
   emptyEl.innerHTML = '<div><p id="vlemptyt"></p><button class="btn" id="vlcreate">Добавить схему в документ</button></div>';
   stageEl.appendChild(emptyEl);
   document.getElementById('vlcreate').onclick = () => vs.postMessage({ type: 'create' });
+
+  const arrange = document.createElement('button');
+  arrange.id = 'arrange';
+  arrange.className = 'ib';
+  arrange.title = 'Переразложить схему и сбросить изгибы и порты. Можно отменить';
+  arrange.textContent = 'Переразложить';
+  arrange.style.cssText = 'width:auto;padding:0 7px;font-size:12px';
+  $('#fit').before(arrange);
+  arrange.onclick = () => {
+    if (!sc || !sc.items.length || !errEl.hidden) return;
+    flow = null; hideTok(); sel.clear(); pending = null;
+    const before = JSON.stringify(sc);
+    VLConvert.autoLayout(sc.items, sc.edges, SCENES[sceneOf()].runs);
+    for (const e of sc.edges) for (const key of ['fa','ta','fo','to','pts']) delete e[key];
+    if (JSON.stringify(sc) !== before) commitOps([], 'переразложил схему');
+    else renderCanvas();
+    fit();
+  };
 
   let docName = null;
 
@@ -1119,6 +1312,7 @@ window.addEventListener('resize',()=>{if(st&&sceneOf()&&!st.view)fit()});
     docName = msg.name;
     st = null; sc = null; flow = null; sel.clear(); editing = null; pending = null; backStack = [];
     errEl.hidden = !(msg.errors && msg.errors.length);
+    arrange.disabled = !errEl.hidden;
     errEl.textContent = (msg.errors || []).join(' · ');
     emptyEl.hidden = d.scenes.length > 0;
     document.getElementById('vlemptyt').textContent = msg.name ? `В документе «${msg.name}» пока нет схем.` : 'Открой документ Markdown, чтобы увидеть его схемы.';
@@ -1128,17 +1322,21 @@ window.addEventListener('resize',()=>{if(st&&sceneOf()&&!st.view)fit()});
     openDoc('doc');
   }
 
-  function push() {
+  function push(layoutOnly = false) {
     if (!sc || !DOCS[0] || !DOCS[0].scenes.length) return;
     const title = sceneOf();
-    if (VLConvert.dedupe(sc)) renderAll();
+    if (!layoutOnly && VLConvert.dedupe(sc)) renderAll();
     const out = VLConvert.toModel(sc, title, SCENES[title].runs);
-    vs.postMessage({ type: 'edit', title, model: out.model, layout: out.layout });
+    vs.postMessage({ type: 'edit', layoutOnly, title, model: out.model, layout: out.layout });
   }
 
   const commit0 = commitOps, jump0 = jump;
-  commitOps = function (ops, lay) { const n = st.hist.length, i = st.idx; commit0(ops, lay); if (st.hist.length !== n || st.idx !== i) push(); };
-  jump = function (i) { const was = st.idx; jump0(i); if (st.idx !== was) push(); };
+  commitOps = function (ops, lay) { const n = st.hist.length, i = st.idx; commit0(ops, lay); if (st.hist.length !== n || st.idx !== i) push(lay === 'переразложил схему'); };
+  jump = function (i) { const was = st.idx; jump0(i); if (st.idx !== was) {
+    const arranged = st.hist.slice(Math.min(was, i)+1, Math.max(was, i)+1).every(h => h.lay === 'переразложил схему');
+    push(arranged);
+    if (arranged) fit();
+  } };
 
   // Переход во вложенную схему открывает другой документ в редакторе.
   document.addEventListener('click', (ev) => {

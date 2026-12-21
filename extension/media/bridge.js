@@ -15,6 +15,24 @@
   stageEl.appendChild(emptyEl);
   document.getElementById('vlcreate').onclick = () => vs.postMessage({ type: 'create' });
 
+  const arrange = document.createElement('button');
+  arrange.id = 'arrange';
+  arrange.className = 'ib';
+  arrange.title = 'Переразложить схему и сбросить изгибы и порты. Можно отменить';
+  arrange.textContent = 'Переразложить';
+  arrange.style.cssText = 'width:auto;padding:0 7px;font-size:12px';
+  $('#fit').before(arrange);
+  arrange.onclick = () => {
+    if (!sc || !sc.items.length || !errEl.hidden) return;
+    flow = null; hideTok(); sel.clear(); pending = null;
+    const before = JSON.stringify(sc);
+    VLConvert.autoLayout(sc.items, sc.edges, SCENES[sceneOf()].runs);
+    for (const e of sc.edges) for (const key of ['fa','ta','fo','to','pts']) delete e[key];
+    if (JSON.stringify(sc) !== before) commitOps([], 'переразложил схему');
+    else renderCanvas();
+    fit();
+  };
+
   let docName = null;
 
   function build(msg) {
@@ -41,6 +59,7 @@
     docName = msg.name;
     st = null; sc = null; flow = null; sel.clear(); editing = null; pending = null; backStack = [];
     errEl.hidden = !(msg.errors && msg.errors.length);
+    arrange.disabled = !errEl.hidden;
     errEl.textContent = (msg.errors || []).join(' · ');
     emptyEl.hidden = d.scenes.length > 0;
     document.getElementById('vlemptyt').textContent = msg.name ? `В документе «${msg.name}» пока нет схем.` : 'Открой документ Markdown, чтобы увидеть его схемы.';
@@ -50,17 +69,21 @@
     openDoc('doc');
   }
 
-  function push() {
+  function push(layoutOnly = false) {
     if (!sc || !DOCS[0] || !DOCS[0].scenes.length) return;
     const title = sceneOf();
-    if (VLConvert.dedupe(sc)) renderAll();
+    if (!layoutOnly && VLConvert.dedupe(sc)) renderAll();
     const out = VLConvert.toModel(sc, title, SCENES[title].runs);
-    vs.postMessage({ type: 'edit', title, model: out.model, layout: out.layout });
+    vs.postMessage({ type: 'edit', layoutOnly, title, model: out.model, layout: out.layout });
   }
 
   const commit0 = commitOps, jump0 = jump;
-  commitOps = function (ops, lay) { const n = st.hist.length, i = st.idx; commit0(ops, lay); if (st.hist.length !== n || st.idx !== i) push(); };
-  jump = function (i) { const was = st.idx; jump0(i); if (st.idx !== was) push(); };
+  commitOps = function (ops, lay) { const n = st.hist.length, i = st.idx; commit0(ops, lay); if (st.hist.length !== n || st.idx !== i) push(lay === 'переразложил схему'); };
+  jump = function (i) { const was = st.idx; jump0(i); if (st.idx !== was) {
+    const arranged = st.hist.slice(Math.min(was, i)+1, Math.max(was, i)+1).every(h => h.lay === 'переразложил схему');
+    push(arranged);
+    if (arranged) fit();
+  } };
 
   // Переход во вложенную схему открывает другой документ в редакторе.
   document.addEventListener('click', (ev) => {

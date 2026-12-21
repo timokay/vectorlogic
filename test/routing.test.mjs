@@ -20,11 +20,27 @@ for (const path of ['examples/factory/00-карта-фабрики.md', 'example
       const sc = toInternal(parseScene(block.body, block.title), {});
       const snapshot = JSON.stringify(sc);
       const result = routes(sc);
+      const nodes = sc.items.filter(i => !i.g);
+      assert.equal(nodes.length, path.includes('stress') ? 36 : 22);
+      assert.equal(result.length, path.includes('stress') ? 49 : 28);
+      const span = (axis, size, fallback) => Math.max(...sc.items.map(i => i[axis] + (i.g ? i[size] : fallback))) -
+        Math.min(...sc.items.map(i => i[axis]));
+      assert.ok(span('x', 'w', NW) <= (nodes.length === 22 ? 1600 : 2100));
+      assert.ok(span('y', 'h', NH) <= 1450);
+      const spans = [];
       for (const [k, route] of result.entries()) {
         const e = sc.edges[k];
         for (const [j, b] of route.P.slice(1).entries()) {
           const a = route.P[j];
           assert.ok(a.x === b.x || a.y === b.y, `непрямоугольная связь ${e.id}`);
+          const [axis, along] = a.x === b.x ? ['x','y'] : ['y','x'];
+          const lo = Math.min(a[along], b[along]), hi = Math.max(a[along], b[along]);
+          for (const prev of spans) {
+            if (prev.k === k || prev.axis !== axis || prev.coordinate !== a[axis]) continue;
+            assert.ok(Math.min(hi, prev.hi) - Math.max(lo, prev.lo) < 20,
+              `${e.id} совпадает с ${sc.edges[prev.k].id} на участке от 20 px`);
+          }
+          spans.push({ k, axis, coordinate: a[axis], lo, hi });
           for (const n of sc.items.filter(n => !n.g && n.id !== e.f && n.id !== e.t)) {
             const crosses = Math.max(a.x, b.x) > n.x && Math.min(a.x, b.x) < n.x + NW &&
               Math.max(a.y, b.y) > n.y && Math.min(a.y, b.y) < n.y + NH;
@@ -47,4 +63,27 @@ test('ручной изгиб и плавный режим не заменяют
   const [curved] = routes(sc, 'c');
   assert.match(curved.d, /C/);
   assert.ok(curved.P.some(p => p.x === waypoint.x && p.y === waypoint.y));
+});
+
+test('основной выход остаётся в центре, свободная нижняя ветка получает L-отвод', () => {
+  const sc = { items: [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 300, y: 0 },
+    { id: 'c', x: 300, y: 140 }], edges: [{ id: 'ab', f: 'a', t: 'b' }, { id: 'ac', f: 'a', t: 'c' }] };
+  const [main, branch] = routes(sc);
+  assert.equal(main.P.length, 2);
+  assert.equal(main.p.y, NH / 2);
+  assert.equal(main.q.y, NH / 2);
+  assert.equal(branch.p.ny, 1);
+  assert.equal(branch.q.nx, -1);
+  assert.equal(branch.P.length, 3);
+});
+
+test('независимые цепочки занимают разные строки, ручные координаты сохраняются', () => {
+  const model = { items: ['a','b','c','d'].map(name => ({ name })),
+    edges: [{ from: 'a', to: 'b' }, { from: 'c', to: 'd' }] };
+  const [a,b,c,d] = toInternal(model, {}).items;
+  assert.equal(a.y, b.y);
+  assert.equal(c.y, d.y);
+  assert.ok(Math.abs(a.y - c.y) >= NH);
+  const saved = toInternal(model, { nodes: { a: [120, 450] } });
+  assert.equal(saved.items[0].y, 450);
 });

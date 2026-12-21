@@ -42,21 +42,21 @@
       }
       return o;
     });
-    place(items, edges, L);
+    place(items, edges, L, model.runs);
     return { items, edges, runs: (model.runs || []).map((r) => ({ t: r.title, seq: r.seq.slice() })) };
   }
 
   const rectOf = (i) => (i.g ? { x: i.x, y: i.y, w: i.w, h: i.h } : { x: i.x, y: i.y, w: NW, h: NH });
   const placed = (i) => Number.isFinite(i.x) && Number.isFinite(i.y) && (!i.g || (Number.isFinite(i.w) && Number.isFinite(i.h)));
 
-  function place(items, edges, L) {
+  function place(items, edges, L, runs) {
     for (const i of items) {
       const c = i.g ? L.groups[i.t] : L.nodes[i.t];
       if (Array.isArray(c) && c.length >= (i.g ? 4 : 2) && c.every(Number.isFinite)) { [i.x, i.y] = c; if (i.g) { i.w = c[2]; i.h = c[3]; } }
     }
     const missing = items.filter((i) => !placed(i));
     if (!missing.length) return;
-    if (missing.length === items.length) return autoLayout(items, edges);
+    if (missing.length === items.length) return autoLayout(items, edges, runs);
     // Часть объектов новая: ставим их рядом с уже разложенными и растягиваем контуры.
     const kids = (p) => items.filter((i) => (i.p || null) === p);
     const bbox = (list) => {
@@ -88,58 +88,126 @@
     }
   }
 
-  // Раскладка с нуля: слева направо по ходу связей, контуры обнимают своё содержимое.
-  function autoLayout(items, edges) {
-    const byId = Object.fromEntries(items.map((i) => [i.id, i]));
-    const nodes = items.filter((i) => !i.g);
-    const rank = Object.fromEntries(nodes.map((n) => [n.id, 0]));
-    const cap = Math.min(12, nodes.length);
-    for (let it = 0; it < cap; it++) {
-      let changed = false;
-      for (const e of edges) {
-        if (e.und || !(e.f in rank) || !(e.t in rank) || e.f === e.t) continue;
-        if (rank[e.t] < rank[e.f] + 1 && rank[e.f] + 1 <= cap) { rank[e.t] = rank[e.f] + 1; changed = true; }
-      }
-      if (!changed) break;
+  // Pack children locally. Project long scenario steps to the siblings that contain them.
+  function autoLayout(items, edges, runs = []) {
+    const byId = new Map(items.map(i => [i.id, i]));
+    const children = new Map();
+    for (const i of items) {
+      const key = i.p || null;
+      if (!children.has(key)) children.set(key, []);
+      children.get(key).push(i);
     }
-    const kids = (p) => items.filter((i) => (i.p || null) === p);
-    const rankOf = (i) => {
-      if (!i.g) return rank[i.id];
-      const inner = kids(i.id).map(rankOf).filter(Number.isFinite);
-      return inner.length ? Math.min(...inner) : 0;
-    };
-    const PAD = 24, TOP = 44, GX = 64, GY = 34;
-    const measure = (parent) => {
-      const cols = new Map();
-      for (const c of kids(parent)) {
-        if (c.g) Object.assign(c, measure(c.id));
-        const r = rankOf(c);
-        if (!cols.has(r)) cols.set(r, []);
-        cols.get(r).push(c);
+    const starts = new Map();
+    for (const r of runs) starts.set(r.seq[0], (starts.get(r.seq[0]) || 0) + 1);
+    const width = i => i.g ? i.w : NW;
+    const height = i => i.g ? i.h : NH;
+    const head = i => i.g ? 0 : (starts.get(i.id) || 0) * 24;
+    function pack(parent) {
+      const list = children.get(parent) || [];
+      const links = new Map(list.map(i => [i, new Map()]));
+      const incoming = new Map(list.map(i => [i, 0]));
+      function owner(id) {
+        let i = byId.get(id);
+        while (i && (i.p || null) !== parent) i = byId.get(i.p);
+        return i;
       }
-      let x = 0, h = 0;
-      for (const r of [...cols.keys()].sort((a, b) => a - b)) {
-        let y = 0, w = 0;
-        for (const c of cols.get(r)) {
-          const cw = c.g ? c.w : NW, ch = c.g ? c.h : NH;
-          c._rx = x; c._ry = y + (c.g ? 14 : 0);
-          y += ch + GY + (c.g ? 14 : 0); w = Math.max(w, cw);
+      function add(a, b, weight) {
+        const u = owner(a), v = owner(b);
+        if (!u || !v || u === v) return;
+        links.get(u).set(v, (links.get(u).get(v) || 0) + weight);
+        incoming.set(v, incoming.get(v) + weight);
+      }
+      for (const e of edges) add(e.f, e.t, 1);
+      for (const r of runs) for (let k = 1; k < r.seq.length; k++) add(r.seq[k-1], r.seq[k], 4);
+      for (const i of list) if (i.g) {
+        const size = pack(i.id);
+        i.w = Math.max(240, size.w + 56);
+        i.h = Math.max(110, size.h + 76);
+      }
+
+      // Follow the most frequent next step. A visited set also bounds cycles and returns.
+      const neighbours = new Map(list.map(i => [i, new Set()]));
+      for (const [a, out] of links) for (const b of out.keys()) {
+        neighbours.get(a).add(b);
+        neighbours.get(b).add(a);
+      }
+      const component = new Map();
+      for (const root of list) {
+        if (component.has(root)) continue;
+        const queue = new Set([root]);
+        for (const i of queue) {
+          component.set(i, neighbours.get(i).size ? root : null);
+          for (const j of neighbours.get(i)) queue.add(j);
         }
-        x += w + GX; h = Math.max(h, y - GY);
       }
-      const inner = { w: Math.max(0, x - GX), h: Math.max(0, h) };
-      return parent === null ? inner : { w: Math.max(240, inner.w + PAD * 2), h: Math.max(110, inner.h + TOP + PAD) };
-    };
-    measure(null);
-    const absolutize = (parent, ox, oy) => {
-      for (const c of kids(parent)) {
-        c.x = Math.round(ox + c._rx); c.y = Math.round(oy + c._ry);
-        delete c._rx; delete c._ry;
-        if (c.g) absolutize(c.id, c.x + PAD, c.y + TOP);
+      const left = new Set(list), order = [];
+      let prev;
+      while (left.size) {
+        let next, best = -Infinity;
+        for (const i of left) {
+          const forward = links.get(prev)?.get(i) || 0;
+          const reverse = links.get(i).get(prev) || 0;
+          const score = (prev && component.get(i) === component.get(prev) ? 100000 : 0) + forward * 100 + reverse * 10 + links.get(i).size - incoming.get(i);
+          if (score > best) { next = i; best = score; }
+        }
+        order.push(next);
+        left.delete(next);
+        prev = next;
       }
-    };
-    absolutize(null, 40, 60);
-    void byId;
+      const gap = i => links.get(i).size >= 3 ? 92 : 60;
+      // Try several shelf widths. Use a serpentine walk for consecutive rows.
+      function plan(limit) {
+        const rows = [];
+        for (const i of order) {
+          let row = rows.at(-1);
+          if (!row || (!parent && component.get(i) !== component.get(row.items[0])) || row.w + gap(row.items.at(-1)) + width(i) > limit) {
+            row = { items: [], w: 0, h: 0, top: 0 };
+            rows.push(row);
+          }
+          if (row.items.length) row.w += gap(row.items.at(-1));
+          row.items.push(i);
+          row.w += width(i);
+          row.h = Math.max(row.h, height(i));
+          row.top = Math.max(row.top, head(i));
+        }
+        const w = Math.max(0, ...rows.map(r => r.w)), points = new Map();
+        let h = 0;
+        for (const [j, row] of rows.entries()) {
+          h += row.top + (j ? 48 : 0);
+          let x = j % 2 ? w : 0;
+          for (const i of row.items) {
+            points.set(i, { x: j % 2 ? x - width(i) : x, y: h + Math.round((row.h-height(i))/2) });
+            x += (j % 2 ? -1 : 1) * (width(i) + gap(i));
+          }
+          h += row.h;
+        }
+        let cost = 0, weights = 0;
+        for (const [a, out] of links) for (const [b, weight] of out) {
+          const p = points.get(a), q = points.get(b);
+          cost += weight * (Math.abs(p.x-q.x) + Math.abs(p.y-q.y));
+          weights += weight;
+        }
+        const ratio = parent ? 1.65 : 1.8;
+        return { w, h, points, score: Math.max(w, ratio*h) + 0.35*cost/Math.max(1, weights) };
+      }
+      const widest = Math.max(0, ...list.map(width));
+      const total = list.reduce((s,i) => s + width(i) + gap(i), 0);
+      let best = plan(total);
+      for (let k = 0; k < 16 && (list.length > 3 || list.some(i => i.g) || parent); k++) {
+        const trial = plan(widest + (total-widest)*k/16);
+        if (trial.score < best.score) best = trial;
+      }
+      for (const [i, p] of best.points) Object.assign(i, p);
+      return best;
+    }
+    pack(null);
+    function offset(parent, x, y) {
+      for (const i of children.get(parent) || []) {
+        i.x += x; i.y += y;
+        if (i.g) offset(i.id, i.x + 28, i.y + 48);
+      }
+    }
+    offset(null, 40, 60);
   }
 
   /** Делает названия уникальными: повторам дописывает номер. Возвращает true, если что-то переименовал. */
@@ -194,7 +262,7 @@
     return { model, layout };
   }
 
-  const api = { toInternal, toModel, dedupe, NW, NH };
+  const api = { toInternal, toModel, dedupe, autoLayout, NW, NH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.VLConvert = api;
 })(typeof window !== 'undefined' ? window : globalThis);

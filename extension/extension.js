@@ -60,7 +60,7 @@ async function flushLayout() {
 async function onEdit(msg) {
   if (!doc) return;
   const d = doc;
-  const edit = core.sceneEdit(d.getText(), msg.title, msg.model);
+  const edit = msg.layoutOnly ? null : core.sceneEdit(d.getText(), msg.title, msg.model);
   if (edit) {
     const we = new vscode.WorkspaceEdit();
     we.replace(d.uri, new vscode.Range(edit.startLine, 0, edit.endLine, 0), edit.text);
