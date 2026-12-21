@@ -24,7 +24,7 @@
   $('#fit').before(arrange);
   arrange.onclick = () => {
     if (!sc || !sc.items.length || !errEl.hidden) return;
-    flow = null; hideTok(); sel.clear(); pending = null;
+    exitScenario(false); sel.clear(); pending = null;
     const before = JSON.stringify(sc);
     VLConvert.autoLayout(sc.items, sc.edges, SCENES[sceneOf()].runs);
     for (const e of sc.edges) for (const key of ['fa','ta','fo','to','pts']) delete e[key];
@@ -37,7 +37,8 @@
 
   function build(msg) {
     const same = docName === msg.name;
-    if (st && sc) st.view = { ...view };
+    if (st && sc) st.view = { ...(overviewView || view) };
+    exitScenario(false);
     const views = {}, lines = {};
     for (const k in ST) { views[k] = ST[k].view; lines[k] = ST[k].lines; }
     const keep = same && DOCS[0] ? DOCS[0].scenes[DOCS[0].cur] : null;
