@@ -1,0 +1,20 @@
+version = 1
+name = "VectorLogic"
+
+[setup]
+script = "npm run build"
+
+[[actions]]
+name = "Схема в браузере"
+icon = "run"
+command = "npm run dev"
+
+[[actions]]
+name = "Проверить в Cursor"
+icon = "run"
+command = "npm run cursor"
+
+[[actions]]
+name = "Тесты"
+icon = "test"
+command = "npm test"

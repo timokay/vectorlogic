@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [{
+    "label": "VectorLogic: подготовить",
+    "type": "process",
+    "command": "node",
+    "args": ["tools/dev.mjs", "--prepare"],
+    "options": {"cwd": "${workspaceFolder}"},
+    "problemMatcher": []
+  }]
+}
